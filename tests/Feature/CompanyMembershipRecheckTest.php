@@ -130,9 +130,58 @@ class CompanyMembershipRecheckTest extends TestCase
         $this->assertTrue($this->member->fresh()->belongsToTeam($this->acme));
     }
 
-    public function test_the_local_owner_is_never_detached(): void
+    /** InfoDot answers per person: $roles maps a person's InfoDot uuid to their role, or null when not a member. */
+    private function infodotPerPerson(array $roles): void
     {
-        $this->infodot(null);
+        Http::swap(new Factory);
+        Http::fake([self::COMPANIES.self::ACME.'/platforms*' => function (Request $request) use ($roles) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $role = $roles[$query['member'] ?? ''] ?? null;
+
+            return Http::response(['contract' => 2, 'platform' => 'sheet', 'company' => ['uuid' => self::ACME, 'personal' => false], 'platforms' => [
+                ['key' => 'sheet', 'name' => 'Dot.Sheet', 'status' => 'active', 'entitled' => true, 'is_core' => false, 'available' => true, 'access_mode' => 'everyone'],
+            ], 'member' => $role === null ? null : ['role' => $role]]);
+        }]);
+    }
+
+    public function test_a_local_owner_who_left_hands_the_team_to_a_member_infodot_confirms_as_admin(): void
+    {
+        $admin = User::factory()->withPersonalTeam()->create(['infodot_user_uuid' => (string) Str::uuid()]);
+        $this->acme->users()->attach($admin, ['role' => 'admin']);
+        $workbook = Spreadsheet::create(['uuid' => (string) Str::uuid(), 'owner_id' => $this->owner->id, 'team_id' => $this->acme->id, 'name' => 'Ledger']);
+        $this->owner->switchTeam($this->acme);
+        $this->infodotPerPerson([$admin->infodot_user_uuid => 'admin', $this->member->infodot_user_uuid => 'editor']);
+
+        $removed = app(RecheckCompanyMembership::class)($this->owner);
+
+        $this->assertSame([$this->acme->id], $removed);
+        $acme = $this->acme->fresh();
+        $this->assertSame($admin->id, $acme->user_id, 'the confirmed admin owns the team now');
+        $this->assertFalse($acme->users()->where('users.id', $admin->id)->exists(), 'an owner needs no membership row');
+        $this->assertFalse($this->owner->fresh()->belongsToTeam($acme));
+        $this->assertSame($admin->id, $workbook->fresh()->owner_id, "the company keeps the leaver's workbook");
+        $this->assertTrue($this->owner->fresh()->currentTeam->personal_team);
+        $this->assertTrue($this->member->fresh()->belongsToTeam($acme), 'everyone else stays');
+    }
+
+    public function test_a_member_infodot_lists_only_as_editor_is_not_made_owner(): void
+    {
+        $this->infodotPerPerson([$this->member->infodot_user_uuid => 'editor']);
+
+        $this->assertSame([], app(RecheckCompanyMembership::class)($this->owner));
+        $this->assertSame($this->owner->id, $this->acme->fresh()->user_id, 'with no one confirmed as owner or admin, nothing changes');
+        $this->assertTrue($this->owner->fresh()->belongsToTeam($this->acme));
+    }
+
+    public function test_infodot_being_unclear_about_the_candidates_changes_nothing_for_the_owner(): void
+    {
+        Http::swap(new Factory);
+        Http::fake([self::COMPANIES.self::ACME.'/platforms*' => function (Request $request) {
+            // The owner is answered "not a member"; everyone else gets no clear answer.
+            return str_contains($request->url(), 'member='.$this->owner->infodot_user_uuid)
+                ? Http::response(['company' => ['uuid' => self::ACME], 'platforms' => [], 'member' => null])
+                : Http::response('', 503);
+        }]);
 
         $this->assertSame([], app(RecheckCompanyMembership::class)($this->owner));
         $this->assertSame($this->owner->id, $this->acme->fresh()->user_id);

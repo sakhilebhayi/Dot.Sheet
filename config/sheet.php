@@ -52,7 +52,7 @@ return [
     */
     'import_first_sheet_max_cells' => (int) env('SHEET_IMPORT_FIRST_SHEET_MAX_CELLS', 100000),
 
-    'import_max_unpacked_mb' => (int) env('SHEET_IMPORT_MAX_UNPACKED_MB', 64),
+    'import_max_unpacked_mb' => (int) env('SHEET_IMPORT_MAX_UNPACKED_MB', 32),
 
     /*
     |--------------------------------------------------------------------------

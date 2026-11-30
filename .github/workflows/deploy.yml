@@ -33,10 +33,11 @@ name: Deploy to Production
 #   4. Installs the cron lines (2: schedule:run, queue:work) through the shared crontab block, with its
 #      lock and verified read-back. The first run on a host that has only the old queue line adds
 #      the schedule:run line (account total +1).
-#   5. Smoke check from the runner, like a browser: / and /login answer 200,
-#      the built CSS answers 200, /up answers 200, neither / nor /login points at
-#      a Vite dev server, and a harmless POST /up (a 405) does not return a
-#      debug page.
+#   5. Smoke check from the runner, like a browser: / answers 200, /login hands over to central sign-in
+#      (302 to /sso/login, which answers), the built CSS answers 200, /up answers 200, neither / nor /login
+#      points at a Vite dev server, and a harmless POST /up answers 405 without a debug page. First, a path
+#      that cannot exist must answer 404: when it answers 200, something in front of the app (the host's bot
+#      protection) is answering every path, and the run fails as UNVERIFIED instead of passing (EA-9, N-2).
 #
 # A failure after maintenance mode starts LEAVES the site down on purpose, with
 # the rollback copy's name in the log, rather than guessing at an automatic
@@ -542,11 +543,25 @@ jobs:
           set -uo pipefail
           WORK="$(mktemp -d)"
           FAILED=0
+          # EA-9 (N-2): the host's bot protection can answer the runner with one uniform 200 page for EVERY path. Then
+          # nothing below means anything: a passing smoke check once hid exactly that. A path that cannot exist tells.
+          CANARY="/__dot-smoke-$(date +%s)-$RANDOM"
+          CANARY_CODE=$(curl -s --max-time 30 -o "$WORK/canary.html" -w '%{http_code}' "$SITE_URL$CANARY" || true)
+          if [ "$CANARY_CODE" != "404" ]; then
+            echo "::error::UNVERIFIED: $SITE_URL$CANARY (a path that does not exist) answered ${CANARY_CODE:-no response}, not 404, with $(wc -c < "$WORK/canary.html" | tr -d ' ') bytes. Something in front of the app (the host's bot protection) is answering this runner, so the smoke check cannot see the site. Check it from outside GitHub: /, /login (302 to /sso/login), /up and /ready."
+            exit 1
+          fi
+          echo "404 $SITE_URL$CANARY (the runner sees the app itself)"
           for PAGE in "/" "/login" "/up"; do
             CODE=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$SITE_URL$PAGE" || true)
             # Central sign-in (R-54, DOTSSO_ENABLED): /login hands over to this app's own /sso/login instead of showing a form. That is a
             # healthy answer. It is accepted only for that exact redirect, and the target must itself answer (a page or a redirect), never an
             # error. Any other answer on /login still fails.
+            # The pre-flight refuses to deploy unless central sign-in is enforced, so /login must hand over; a 200 sign-in form
+            # here means local sign-in is open (or a page in front of the app answered).
+            if [ "$PAGE" = "/login" ] && [ "$CODE" != "302" ]; then
+              echo "::error::$SITE_URL/login answered ${CODE:-no response}, not the 302 to central sign-in that the pre-flight requires"; FAILED=1; continue
+            fi
             if [ "$PAGE" = "/login" ] && [ "$CODE" = "302" ]; then
               TARGET=$(curl -s --max-time 30 -o /dev/null -w '%{redirect_url}' "$SITE_URL$PAGE" || true)
               if [ "$TARGET" = "$SITE_URL/sso/login" ]; then
@@ -556,6 +571,7 @@ jobs:
                   *) echo "::error::$SITE_URL$PAGE redirects to central sign-in, but $TARGET answered ${HOP:-no response}"; FAILED=1; continue ;;
                 esac
               fi
+              echo "::error::$SITE_URL$PAGE redirects to '${TARGET:-nowhere}', not $SITE_URL/sso/login"; FAILED=1; continue
             fi
             if [ "$CODE" = "200" ]; then echo "200 $SITE_URL$PAGE"; else echo "::error::$SITE_URL$PAGE answered ${CODE:-no response} (expected 200)"; FAILED=1; fi
           done
@@ -574,11 +590,13 @@ jobs:
           done
           # A GET-only route answering POST is a harmless 405: ~1 KB in
           # production, an ~840 KB stack-trace page when APP_DEBUG is on.
-          curl -s --max-time 30 -o "$WORK/probe.html" -X POST "$SITE_URL/up" || true
+          POST_CODE=$(curl -s --max-time 30 -o "$WORK/probe.html" -w '%{http_code}' -X POST "$SITE_URL/up" || true)
           if grep -qiE 'vendor/laravel|stack trace' "$WORK/probe.html"; then
             echo "::error::POST $SITE_URL/up answered with a debug error page: APP_DEBUG is still on."; FAILED=1
+          elif [ "$POST_CODE" != "405" ]; then
+            echo "::error::POST $SITE_URL/up answered ${POST_CODE:-no response}, not 405 ($(wc -c < "$WORK/probe.html" | tr -d ' ') bytes)."; FAILED=1
           else
-            echo "No debug page on POST $SITE_URL/up ($(wc -c < "$WORK/probe.html" | tr -d ' ') bytes)"
+            echo "405 on POST $SITE_URL/up, no debug page ($(wc -c < "$WORK/probe.html" | tr -d ' ') bytes)"
           fi
           rm -rf "$WORK"
           [ "$FAILED" -eq 0 ] || { echo "::error::Smoke check failed: the deploy is NOT healthy."; exit 1; }
@@ -595,8 +613,20 @@ jobs:
           [ -n "$KEY" ] && [ "$KEY" != "/" ] || { echo "::error::cannot work out the app folder name; the probe did not run"; exit 1; }
           EXPOSED=0
           UNREACHED=0
+          FRONT=0
+          # EA-9 (N-2): a page the host's bot protection serves for every path also answers 200 here. Its body is the
+          # same as for a path that cannot exist, so a 200 whose body hashes the same is that page, not an exposure. Only
+          # hashes are compared; no body is printed or kept.
+          BODY="$(mktemp)"; trap 'rm -f "$BODY"' EXIT
+          curl -s -m 15 -o "$BODY" "$SITE_URL/$KEY/__dot-probe-$RANDOM" || true
+          CANARY_HASH=$(sha256sum < "$BODY" | cut -c1-64)
           for P in .env .env.bak-secrets artisan composer.json composer.lock database/database.sqlite storage/logs/laravel.log vendor/autoload.php phpunit.xml; do
-            CODE=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$SITE_URL/$KEY/$P" || true)
+            : > "$BODY"
+            CODE=$(curl -s -o "$BODY" -m 15 -w '%{http_code}' "$SITE_URL/$KEY/$P" || true)
+            BODY_HASH=$(sha256sum < "$BODY" | cut -c1-64); : > "$BODY"
+            if [ "$CODE" = "200" ] && [ "$BODY_HASH" = "$CANARY_HASH" ]; then
+              echo "200 /$KEY/$P is the same page as a path that does not exist (a page in front of the app): unverified"; FRONT=$((FRONT + 1)); continue
+            fi
             case "$CODE" in
               200) echo "::error::EXPOSED /$KEY/$P answered 200"; EXPOSED=1 ;;
               000) echo "000 /$KEY/$P (no answer)"; UNREACHED=$((UNREACHED + 1)) ;;
@@ -604,6 +634,10 @@ jobs:
             esac
           done
           [ "$UNREACHED" -eq 0 ] || echo "::warning::$UNREACHED probe request(s) got no answer; those paths are unverified."
+          if [ "$FRONT" -ne 0 ] && [ "$EXPOSED" -eq 0 ]; then
+            echo "::error::UNVERIFIED: $FRONT path(s) got the page that something in front of the app serves for every path (the host's bot protection), so this runner cannot see whether the app folder is closed. Check the same paths from outside GitHub (they must answer 403 or 404)."
+            exit 1
+          fi
           if [ "$EXPOSED" -ne 0 ]; then
             echo "::error::The application folder is readable over HTTP (database, logs or vendor/ may be downloadable). Run the App Folder Guard workflow in InfoDot (mode apply) or add the deny file by hand, then re-run."
             exit 1

@@ -23,8 +23,12 @@ never had; that material is in [archive](archive/).
 The watchdog fails about half its runs on the host firewall answering GitHub's runners with 403, not on a real outage
 (audit O-05). Before acting on a watchdog email, open `/up/scheduler` from a normal browser.
 
-The same firewall serves GitHub's runners a 200 page of about 12 KB, so a deploy's own smoke and app-folder probe can be
-red when the site is fine. Check the same paths from outside before treating such a red as real.
+The same firewall sometimes serves GitHub's runners one 200 page of about 12 KB for every path. Before 2026-11-30
+that made the deploy's checks unreliable in both directions: the app-folder probe went red on a closed folder, and
+the smoke check passed without seeing the site. Now both first request a path that cannot exist. If it answers 200,
+the step fails with **UNVERIFIED** and says so; that means "check from outside", not "the site is broken". Check `/`,
+`/login` (302 to `/sso/login`), `/up`, `/ready` and the app-folder paths from a normal connection. A real exposure, a
+200 whose body differs from that page, is still reported as **EXPOSED**.
 
 ## 2. Logs
 

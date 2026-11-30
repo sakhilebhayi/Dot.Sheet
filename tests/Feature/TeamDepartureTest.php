@@ -118,4 +118,27 @@ class TeamDepartureTest extends TestCase
         $this->assertSame($member->id, $kept->fresh()->owner_id, 'a private workbook is not touched');
         $this->assertSame($other->id, $still->fresh()->owner_id, 'a current member is not touched');
     }
+
+    public function test_leaving_a_team_ends_direct_shares_on_its_workbooks_and_only_those(): void
+    {
+        [$owner, $team, $member] = $this->teamWithMember('viewer');
+        $teamBook = $this->workbook($owner, $team->id);
+        $otherTeamBook = $this->workbook($owner, $team->id, 'Plan');
+        $elsewhere = $this->workbook($owner, null, 'Owner private');
+        $teamBook->sharedUsers()->attach($member->id, ['permission' => 'admin']);
+        $otherTeamBook->sharedUsers()->attach($member->id, ['permission' => 'edit']);
+        $elsewhere->sharedUsers()->attach($member->id, ['permission' => 'view']);
+        $colleague = User::factory()->withPersonalTeam()->create();
+        $teamBook->sharedUsers()->attach($colleague->id, ['permission' => 'edit']);
+
+        app(RemoveTeamMember::class)->remove($owner, $team, $member);
+
+        $this->assertFalse($teamBook->sharedUsers()->whereKey($member->id)->exists(), 'an admin share on a company workbook ends');
+        $this->assertFalse($otherTeamBook->sharedUsers()->whereKey($member->id)->exists());
+        $this->assertTrue($elsewhere->sharedUsers()->whereKey($member->id)->exists(), 'a share outside the team stays');
+        $this->assertTrue($teamBook->sharedUsers()->whereKey($colleague->id)->exists(), "someone else's share stays");
+        $this->assertTrue(AuditEvent::where('spreadsheet_id', $teamBook->id)->where('action', 'Access removed')->exists());
+
+        $this->actingAs($member->fresh())->get(route('spreadsheets.show', $teamBook))->assertForbidden();
+    }
 }

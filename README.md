@@ -132,6 +132,10 @@ php artisan sheet:fix-offset-imports --tab=<id> --confirm            # backup, t
 
 The fix writes the tab's cells to `storage/app/private/backups/offset-imports/` first, moves cell positions only (imported formulas already use the file's coordinates), checks every formula still evaluates, and rolls back if one does not. Tabs that someone edited in the editor (cell history), or that have comments, named ranges or charts, are never listed.
 
+## Documentation and operations
+
+The index is [docs/README.md](docs/README.md): how releases ship ([docs/deployment-cpanel.md](docs/deployment-cpanel.md)) and how production is run, watched and rolled back ([docs/deployment-runbook.md](docs/deployment-runbook.md)).
+
 ## Ecosystem
 
 **Dot.Sheet** is one of the platforms registered in `InfoDot/config/ecosystem.php`, connected via Sanctum SSO. Visit [InfoDot](https://github.com/sakhileb/InfoDot) to explore the full platform map.

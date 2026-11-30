@@ -6,3 +6,5 @@ sheet per workbook) and are **not** a description of the current code. For that,
 `wiki.md` (its correction box) and `docs/programme/ENTERPRISE_AUDIT.md`.
 
 Moved here from the repository root in EA-6 (2026-11-28).
+
+The Redis/Horizon checklist and the Supervisor examples were moved here in EA-7 (2026-11-30): production has neither.

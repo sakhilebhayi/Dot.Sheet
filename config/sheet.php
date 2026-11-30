@@ -160,4 +160,7 @@ return [
     | sheet says so, so a huge sheet never stops a workbook from opening. Keep it below the host's PHP time limit.
     */
     'recalculate_seconds' => (int) env('SHEET_RECALCULATE_SECONDS', 20),
+
+    // Days of ops:backup copies kept (EA-7: read here, not with env() in the command, so a cached config keeps it).
+    'backup_retention_days' => (int) env('BACKUP_RETENTION_DAYS', 14),
 ];

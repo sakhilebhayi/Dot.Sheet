@@ -131,9 +131,29 @@ class WorkbookActivityTest extends TestCase
 
     public function test_ready_says_ok_and_names_no_host_or_secret(): void
     {
-        $response = $this->getJson('/ready')->assertOk()->assertJsonPath('status', 'ok')->assertJsonPath('checks.database.pending_migrations', 0);
+        config(['guardian.token' => 'guardian-test-token']);
+        $response = $this->withToken('guardian-test-token')->getJson('/ready')
+            ->assertOk()->assertJsonPath('status', 'ok')->assertJsonPath('checks.database.pending_migrations', 0);
 
         $this->assertStringNotContainsString((string) config('database.connections.sqlite.database'), (string) $response->getContent());
+    }
+
+    public function test_ready_shows_only_the_verdict_without_the_guardian_token(): void
+    {
+        config(['guardian.token' => 'guardian-test-token']);
+
+        foreach ([null, 'wrong-token'] as $token) {
+            $request = $token === null ? $this : $this->withToken($token);
+            $response = $request->getJson('/ready')->assertOk()->assertJsonPath('status', 'ok')->assertJsonPath('checks.database.ok', true);
+
+            $this->assertSame(['ok' => true], $response->json('checks.database'));
+            $this->assertSame(['ok' => true], $response->json('checks.scheduler'));
+            $this->assertSame(['ok' => true], $response->json('checks.outbox'));
+        }
+
+        // No token configured: nobody gets the detail, not even an empty bearer.
+        config(['guardian.token' => '']);
+        $this->assertSame(['ok' => true], $this->withToken('anything')->getJson('/ready')->assertOk()->json('checks.database'));
     }
 
     public function test_ready_fails_when_the_scheduler_has_stopped(): void

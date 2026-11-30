@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\IntegrationDelivery;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -15,12 +16,15 @@ use Throwable;
  * Readiness for uptime monitors. /up only says PHP answers; /ready says Dot.Sheets can do its job: the database answers
  * with no migrations pending, the cache reads back what it wrote, storage is writable, the scheduler beat recently and
  * the outbox is being worked. It names checks and ages, never a host, a credential, an error message or anyone's data.
+ *
+ * Anyone gets the verdict and which checks passed (enough for an uptime monitor). The detail (pending migration count,
+ * scheduler age, outbox lag) is shown only to a caller presenting the Guardian bearer token (EA-7, O-11).
  */
 class ReadyController extends Controller
 {
     private const OUTBOX_OVERDUE_SECONDS = 600;
 
-    public function __invoke(Migrator $migrator): JsonResponse
+    public function __invoke(Request $request, Migrator $migrator): JsonResponse
     {
         $checks = [
             'database' => $this->attempt(function () use ($migrator) {
@@ -43,9 +47,22 @@ class ReadyController extends Controller
 
         $ok = collect($checks)->every(fn (array $check) => $check['ok']);
 
+        if (! $this->trusted($request)) {
+            $checks = array_map(fn (array $check) => ['ok' => $check['ok']], $checks);
+        }
+
         return response()
             ->json(['status' => $ok ? 'ok' : 'fail', 'checks' => $checks, 'checked_at' => now()->toIso8601String()], $ok ? 200 : 503)
             ->header('Cache-Control', 'no-store');
+    }
+
+    /** The same token, compared the same way, as AuthenticateGuardian; no configured token means nobody sees detail. */
+    private function trusted(Request $request): bool
+    {
+        $configured = (string) config('guardian.token');
+        $presented = $request->bearerToken();
+
+        return $configured !== '' && is_string($presented) && hash_equals($configured, $presented);
     }
 
     /** @return array{ok: bool, last_beat_seconds_ago: int|null} */

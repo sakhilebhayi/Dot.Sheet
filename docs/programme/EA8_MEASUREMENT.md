@@ -91,6 +91,18 @@ Together these took the 250-cell paste from 3.3 s to 0.24 s. Under load, they tu
     change, so the owner's decision; the deploy now only warns about it);
   - (b) work out large ranges such as a whole-column `SUM` incrementally rather than in full;
   - (c) treat a lock timeout on the session or cache write as busy, not a 500.
+  **EA-10 (2026-11-30) fixed the 500s.** The rate limiter lets a request through when it cannot count the hit, the
+  database session handler retries a busy save and then skips it, and the work after a save (finishing a stale sheet,
+  checking workflow rules) is guarded like the save itself. Same scenario, same harness, 10 at once:
+
+  | Edit a cell the total depends on | p50 / p95 | 200 OK | 503 "busy" (designed) | 500 |
+  |---|---|---|---|---|
+  | EA-8 | 1,801 / 6,427 ms | 179 | 9 | **12** |
+  | EA-10 | 1,681 / 7,537 ms | 187 | 13 | **0** |
+
+  Pastes and the mixed load were unchanged (0 errors either way). What is left: ten people saving into the same
+  sheet's 10,000-row total at once still wait, and some are told the sheet is busy (options a and b). The queue
+  worker's job pickup still logs a lock timeout under this load; it retries on its own and no one sees it.
 - **P-12 (Medium): a long chain of dependent formulas is still slow** (P-06 from the audit, unchanged by EA-8).
 
 ## The host, measured from outside

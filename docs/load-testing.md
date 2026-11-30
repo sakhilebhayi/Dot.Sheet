@@ -1,5 +1,8 @@
 # Lightweight Load Testing
 
+> For real concurrent HTTP measurement (people signed in, p50/p95/p99 per scenario), use `scripts/load-test/` and
+> read [programme/EA8_MEASUREMENT.md](programme/EA8_MEASUREMENT.md). This page covers the older queue-driven harness.
+
 This project includes a queue-driven load test harness that simulates concurrent spreadsheet edits.
 
 ## What It Does

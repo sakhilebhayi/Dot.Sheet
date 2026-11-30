@@ -761,8 +761,10 @@ class Recalculator
     {
         $cell = DB::table('cells')->where('sheet_tab_id', $tab)->where('row_index', $row)->where('col_index', $col)->first(['spill_rows', 'spill_cols']);
         $spilled = DB::table('cells')->where('sheet_tab_id', $tab)->where('spill_row', $row)->where('spill_col', $col);
-        $rows = $spilled->max('row_index');
-        $cols = $spilled->max('col_index');
+        // `+` keeps SQLite off its min/max shortcut, which walks the (tab, row, col) index backwards and, on a sheet with
+        // no spill there, reads every cell of the sheet to find none: ~26 ms per edited cell at 100,000 cells (EA-8).
+        $rows = $spilled->max(DB::raw('+row_index'));
+        $cols = $spilled->max(DB::raw('+col_index'));
 
         if ($cell?->spill_rows === null && $rows === null) {
             return null;

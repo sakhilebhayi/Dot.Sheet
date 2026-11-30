@@ -7,6 +7,8 @@ use App\Models\CellHistory;
 use App\Models\SheetTab;
 use App\Models\Spreadsheet;
 use App\Models\User;
+use App\Services\CellWriter;
+use App\Services\Formula\Recalculator;
 use App\Services\StructureVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -516,5 +518,39 @@ class GridApiTest extends TestCase
         $this->undo($answer);
 
         $this->assertNull($this->contentsAt(299, 4));
+    }
+
+    public function test_a_paste_up_to_the_inline_limit_is_worked_out_in_the_write_not_by_rebuilding_the_sheet(): void
+    {
+        $this->actingAs($this->owner);
+        $this->edit([[0, 0, '1'], [0, 1, '=SUM(A1:A2000)']])->assertOk();
+        app(Recalculator::class)->ensureBuilt($this->sheet->id, $this->tab->id);
+        $built = $this->tab->fresh()->formulas_built_at;
+        $this->assertNotNull($built);
+        $this->travel(10)->minutes();
+
+        // 900 cells (EA-8): worked out one by one, so the sheet's other formulas are not all worked out again.
+        $edits = [];
+        for ($row = 1; $row <= 900; $row++) {
+            $edits[] = [$row, 0, '2'];
+        }
+        $this->edit($edits)->assertOk()->assertJsonPath('reload', true);
+
+        $this->assertEquals($built, $this->tab->fresh()->formulas_built_at, 'The sheet was not marked for a full rebuild.');
+        $this->assertSame('1801', Cell::where('row_index', 0)->where('col_index', 1)->value('computed_value'));
+    }
+
+    public function test_a_paste_past_the_inline_limit_still_works_the_whole_sheet_out(): void
+    {
+        $this->actingAs($this->owner);
+        $this->edit([[0, 1, '=SUM(A1:A2000)']])->assertOk();
+
+        $edits = [];
+        for ($row = 0; $row <= CellWriter::MAX_WORKED_OUT_INLINE; $row++) {
+            $edits[] = [$row, 0, '1'];
+        }
+        $this->edit($edits)->assertOk()->assertJsonPath('reload', true);
+
+        $this->assertSame((string) (CellWriter::MAX_WORKED_OUT_INLINE + 1), Cell::where('row_index', 0)->where('col_index', 1)->value('computed_value'));
     }
 }

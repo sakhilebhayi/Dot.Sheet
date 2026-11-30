@@ -22,7 +22,7 @@
         "laravel-echo": "^2.3.1",
         "lodash": "^4.17.23",
         "pusher-js": "^8.4.3",
-        "shepherd.js": "^15.2.2"
+        "shepherd.js": "^16.0.0"
     },
     "overrides": {
         "@tailwindcss/typography": {

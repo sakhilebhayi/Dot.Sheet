@@ -3,16 +3,18 @@
 namespace App\Sso;
 
 use App\Actions\Ecosystem\ProvisionUserFromInfoDot;
+use App\Actions\Ecosystem\RecheckCompanyMembership;
 use App\Mail\SsoClaimCodeMail;
 use App\Models\User;
 use Dot\SsoClient\Contracts\UserProvisioner;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 /**
  * What the shared sign-in package needs to know about Sheet's users table. Matching rules and the claim flow live in the
- * package; this class only reads and writes users. It never touches a password, a team membership, two-factor settings
- * or tokens.
+ * package; this class only reads and writes users. It never touches a password, two-factor settings or tokens; company
+ * team membership is re-checked with InfoDot after each sign-in (RecheckCompanyMembership).
  */
 class SheetProvisioner implements UserProvisioner
 {
@@ -55,7 +57,15 @@ class SheetProvisioner implements UserProvisioner
 
     public function afterSignIn(Authenticatable $user, array $claims): void
     {
-        // Nothing yet: company teams are not in the OIDC token (phase 3/4). The personal workspace is made at creation.
+        // R-1: company teams are not in the OIDC token, so InfoDot is asked directly whether this person is still a member
+        // of each company team they hold here; one they have left is removed now. An unclear answer changes nothing.
+        if ($user instanceof User) {
+            try {
+                app(RecheckCompanyMembership::class)($user);
+            } catch (Throwable $e) {
+                report($e); // never stands between a person and signing in
+            }
+        }
     }
 
     public function sendClaimCode(Authenticatable $user, string $code, int $minutes): void

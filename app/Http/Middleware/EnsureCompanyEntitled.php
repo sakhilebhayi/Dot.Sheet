@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Actions\Ecosystem\RecheckCompanyMembership;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\InfoDot\CompanyEntitlement;
@@ -55,10 +56,32 @@ class EnsureCompanyEntitled
         }
 
         if ($answer['state'] !== CompanyEntitlement::REFUSED) {
+            // R-1: still a member of this company in InfoDot? (Asked at most once a minute per person and company.) Someone
+            // removed there leaves the team here now, and the request does not go on as that company.
+            if (app(RecheckCompanyMembership::class)($user, $company) !== []) {
+                return $this->removed($request);
+            }
+
             return $next($request);
         }
 
         return $this->refuse($request, $answer['status'], $user, $company);
+    }
+
+    /** The person was just removed from the company they were working in: nothing behind this runs as that company. */
+    private function removed(Request $request): Response
+    {
+        $message = 'You are no longer a member of that company in InfoDot, so its workbooks are closed to you here.';
+
+        if ($request->headers->has('X-Livewire')) {
+            abort(403, $message);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message, 'reason' => 'not_a_member'], 403)->header('Cache-Control', 'no-store, private');
+        }
+
+        return redirect()->route('dashboard')->with('error', $message);
     }
 
     /** A 503 with the message InfoDot gave; nothing behind it runs. */

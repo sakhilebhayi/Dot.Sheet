@@ -9,10 +9,14 @@ use App\Policies\SpreadsheetPolicy;
 use App\Services\AccountNotices;
 use App\Services\Integrations\ForwardNoticesToNotify;
 use App\Support\EssentialCron;
+use App\Support\LockTolerant\DatabaseSessionHandler as LockTolerantSessionHandler;
+use App\Support\LockTolerant\RateLimiter as LockTolerantRateLimiter;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Events\PasswordUpdatedViaController;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
@@ -32,7 +36,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // EA-10 (P-11): a hit that cannot be counted because the database is busy no longer fails the request.
+        // Extended, not rebound: the cache provider is deferred and would register its own limiter after this one.
+        $this->app->extend(RateLimiter::class, fn ($limiter, $app) => new LockTolerantRateLimiter($app->make('cache')->driver($app['config']->get('cache.limiter'))));
     }
 
     /**
@@ -41,6 +47,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         EssentialCron::listen();
+
+        // EA-10 (P-11): the `database` session driver, retrying and then skipping a save the busy database refuses,
+        // so a change that was saved is never answered with a 500. SESSION_DRIVER stays `database` on the host.
+        Session::extend('database', fn ($app) => new LockTolerantSessionHandler(
+            $app['db']->connection($app['config']->get('session.connection')),
+            (string) $app['config']->get('session.table'),
+            (int) $app['config']->get('session.lifetime'),
+            $app,
+        ));
 
         // /up answered 200 whenever PHP booted, even with the database down. The framework dispatches DiagnosingHealth
         // before it renders the page: a failing query turns the answer into a 500 (the exception text is never shown).

@@ -40,6 +40,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 /**
@@ -1263,18 +1264,24 @@ class GridController extends Controller
             return response()->json(['stale' => true, 'message' => StructureVersion::STALE_MESSAGE], 409);
         }
 
-        foreach ($results as $tab => $result) {
-            if ($result['stale']) {
-                $this->recalculator->ensureBuilt($spreadsheet->id, $tab);
+        // The change is saved from here on. Work that follows it must not turn a saved change into an error when the
+        // database is busy (EA-10, P-11): a sheet left stale is worked out on its next open, and the busy moment is logged.
+        WriteLock::guard(function () use ($results, $spreadsheet) {
+            foreach ($results as $tab => $result) {
+                if ($result['stale']) {
+                    $this->recalculator->ensureBuilt($spreadsheet->id, $tab);
+                }
             }
-        }
+        }, fn () => Log::warning('Sheet left to be worked out on its next open: the database was busy.', ['spreadsheet' => $spreadsheet->id]));
 
         // Values that only changed places are no news: a rule should not fire because rows were sorted.
-        foreach ($watch ? $plans : [] as $tab => $edits) {
-            $refused = array_map(fn (array $r) => $r['row'].':'.$r['col'], $results[$tab]['refused']);
-            $written = array_values(array_filter($edits, fn (array $e) => ! in_array($e['row'].':'.$e['col'], $refused, true)));
-            $this->workflows->cellsWritten($spreadsheet, $tab, $written, (int) Auth::id());
-        }
+        WriteLock::guard(function () use ($watch, $plans, $results, $spreadsheet) {
+            foreach ($watch ? $plans : [] as $tab => $edits) {
+                $refused = array_map(fn (array $r) => $r['row'].':'.$r['col'], $results[$tab]['refused']);
+                $written = array_values(array_filter($edits, fn (array $e) => ! in_array($e['row'].':'.$e['col'], $refused, true)));
+                $this->workflows->cellsWritten($spreadsheet, $tab, $written, (int) Auth::id());
+            }
+        }, fn () => Log::warning('Workflow rules not checked for a saved change: the database was busy.', ['spreadsheet' => $spreadsheet->id]));
 
         // What changed on this sheet: the edited cells and every formula worked out because of them.
         $here = $results[$sheetTab->id] ?? ['recalculated' => [], 'refused' => [], 'stale' => false];

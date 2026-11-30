@@ -214,9 +214,9 @@ Severity per the brief. Owner = needs the owner's access, credentials, DNS, mone
 7. **Mail DNS** (E-15): a DMARC reporting address, then `quarantine` after a few weeks of clean reports (shared with every platform).
 8. **Decisions**: (a) retire the classic editor in EA-6, or keep and fix it; (b) on account deletion, team workbooks move to the team owner (recommended) or to a chosen admin; (c) how SSO users erase their account: confirmation through InfoDot (recommended) or an operator command.
 
-**Not started.** No remediation begins until the owner approves this plan.
+**Approved** by the owner on 2026-11-27; progress is in section 6.
 
-## 6. Remediation status (2026-11-28)
+## 6. Remediation status (2026-11-30)
 
 The owner approved the plan on 2026-11-27 and asked for each phase to be deployed as it merged. Each line below was
 merged on green CI, deployed through `deploy.yml`, and checked from outside the host afterwards.
@@ -229,8 +229,15 @@ merged on green CI, deployed through `deploy.yml`, and checked from outside the 
 | EA-3 Functional and honesty | #445, #447 | 1132dbe | F-01, F-02, F-05, F-07, F-08, U-03, U-04 |
 | EA-4 Performance | #446 | 563401d | P-01..P-04, P-07..P-09 |
 | EA-5 Accessibility | #448 | e316ca6 | A-01 (headings read; full grid semantics open), A-02..A-06; axe gate in CI |
-| EA-6 Code quality | #449 | deploying | Classic editor retired (owner decision), Q-01, Q-04, Q-05 (rule sets), Q-07; workflow rules moved into the grid |
+| EA-6 Code quality | #449 | 7c5ac8a | Classic editor retired (owner decision), Q-01, Q-04, Q-05 (rule sets), Q-07; workflow rules moved into the grid |
 
-Still open: EA-7 (operations), EA-8 (measurement on the host), EA-9 (independent re-audit and final scorecard), the
-landing page's visual redesign (U-02, needs the owner's design approval), E-12, E-14, PHPStan level 6, and the
-owner-only items in section 5. Scores are not re-stated here: they are re-measured in EA-9.
+| EA-7 Operations | #458 | 9037363 | O-04, O-07 (config side), O-08..O-11, O-14 (measured: 89.4% line coverage), O-15 |
+| EA-8 Measurement | #466 | ef5086b | P-05 on a production-like copy (the host got a read-only sample; see `EA8_MEASUREMENT.md`); fixed two write hot spots it found; recorded P-11 and P-12 |
+| EA-9 Verification | this change | docs only | An independent re-check of every finding against production `ef5086b`: `EA9_VERIFICATION.md` |
+
+**Verified result (EA-9):** of 78 findings, 43 fixed, 18 partly fixed, 11 open, 6 need the owner; 5 new findings
+(N-1..N-5). The verification supersedes the "What it closed" column wherever the two disagree. Re-scoring is not
+part of this programme's EA-9 (owner's instruction, 2026-11-30).
+
+Next: EA-10 fixes P-11 / N-1 (saved edits answered 500 under write-lock contention). After that: S-03 (import
+memory), the smoke-check hardening from N-2, and the open and partly fixed rows in `EA9_VERIFICATION.md`.

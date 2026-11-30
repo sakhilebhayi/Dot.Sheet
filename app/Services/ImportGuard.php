@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\OLERead;
+use Throwable;
 use XMLReader;
 use ZipArchive;
 
@@ -37,10 +39,29 @@ final class ImportGuard
     ];
 
     /**
+     * Legacy .xls (BIFF8) files are not archives: the reader builds one PHP array per shared string (about 430 bytes
+     * each) and one style per cell-format record, and it trusts the string count the file declares. So the declared
+     * counts are read from the record headers first (the file is at most 10 MB) and bounded like the xlsx parts.
+     * 60,000 strings is the whole-workbook import's own cell limit.
+     */
+    public const XLS_RECORD_LIMITS = ['strings' => 60_000, 'formats' => 5_000, 'fonts' => 5_000];
+
+    private const XLS_SST = 0x00FC;
+
+    private const XLS_XF = 0x00E0;
+
+    private const XLS_FONT = 0x0031;
+
+    /**
      * @throws ImportRefused
      */
     public static function checkArchive(string $path, string $extension): void
     {
+        if ($extension === 'xls') {
+            self::checkXls($path);
+
+            return;
+        }
         if (! in_array($extension, ['xlsx', 'ods'], true)) {
             return;
         }
@@ -72,6 +93,63 @@ final class ImportGuard
         } finally {
             $zip->close();
         }
+    }
+
+    /**
+     * Walks the workbook stream's record headers and refuses a file that declares more shared strings, cell formats
+     * or fonts than XLS_RECORD_LIMITS. Nothing is built from the records.
+     *
+     * @throws ImportRefused
+     */
+    private static function checkXls(string $path): void
+    {
+        try {
+            $ole = new OLERead;
+            $ole->read($path);
+            $stream = (string) $ole->getStream($ole->wrkbook);
+        } catch (Throwable) {
+            return; // not a readable .xls: the reader refuses it itself
+        }
+
+        $limits = self::xlsLimits();
+        $counts = ['strings' => 0, 'formats' => 0, 'fonts' => 0];
+        $length = strlen($stream);
+        for ($pos = 0; $pos + 4 <= $length;) {
+            $header = unpack('vtype/vsize', $stream, $pos);
+            $type = (int) $header['type'];
+            if ($type === self::XLS_SST && $pos + 12 <= $length) {
+                // offset 4 of the record: the number of unique strings that follow, which the reader loops over.
+                $counts['strings'] = max($counts['strings'], (int) unpack('V', $stream, $pos + 8)[1]);
+            } elseif ($type === self::XLS_XF) {
+                $counts['formats']++;
+            } elseif ($type === self::XLS_FONT) {
+                $counts['fonts']++;
+            }
+            foreach ($limits as $what => $max) {
+                if ($counts[$what] > $max) {
+                    throw new ImportRefused(self::TOO_MANY_PARTS_MESSAGE);
+                }
+            }
+            $pos += 4 + (int) $header['size'];
+        }
+    }
+
+    /**
+     * XLS_RECORD_LIMITS, each lowerable (never raisable) through `sheet.import_xls_limits`.
+     *
+     * @return array{strings: int, formats: int, fonts: int}
+     */
+    public static function xlsLimits(): array
+    {
+        $override = (array) config('sheet.import_xls_limits', []);
+        $limits = self::XLS_RECORD_LIMITS;
+        foreach ($limits as $what => $max) {
+            if (isset($override[$what]) && is_numeric($override[$what])) {
+                $limits[$what] = max(0, min($max, (int) $override[$what]));
+            }
+        }
+
+        return $limits;
     }
 
     /**

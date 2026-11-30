@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\OLERead;
 use PhpOffice\PhpSpreadsheet\Spreadsheet as Book;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -163,5 +164,80 @@ class ImportGuardTest extends TestCase
 
         $this->assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before);
         $this->assertSame(0, Spreadsheet::where('owner_id', $user->id)->count());
+    }
+
+    /** A small real .xls whose shared-string table declares $strings unique strings (only the 4-byte count is changed). */
+    private function xlsDeclaring(int $strings): string
+    {
+        $book = new Book;
+        $book->getActiveSheet()->fromArray([['alpha', 'beta'], ['gamma', 'delta']]);
+        $path = $this->files[] = tempnam(sys_get_temp_dir(), 'xls').'.xls';
+        IOFactory::createWriter($book, 'Xls')->save($path);
+
+        $ole = new OLERead;
+        $ole->read($path);
+        $stream = (string) $ole->getStream($ole->wrkbook);
+        for ($pos = 0; $pos + 4 <= strlen($stream); $pos += 4 + unpack('v', $stream, $pos + 2)[1]) {
+            if (unpack('v', $stream, $pos)[1] === 0x00FC) {
+                $record = substr($stream, $pos, 16);
+                $raw = (string) file_get_contents($path);
+                $at = strpos($raw, $record);
+                $this->assertNotFalse($at, 'the string table is stored in one piece in a file this small');
+                file_put_contents($path, substr_replace($raw, pack('V', $strings), $at + 8, 4));
+
+                return $path;
+            }
+        }
+        $this->fail('no shared-string table in the written file');
+    }
+
+    public function test_an_xls_declaring_too_many_shared_strings_is_refused_before_reading(): void
+    {
+        $this->expectExceptionMessage(ImportGuard::TOO_MANY_PARTS_MESSAGE);
+        ImportGuard::checkArchive($this->xlsDeclaring(ImportGuard::xlsLimits()['strings'] + 1), 'xls');
+    }
+
+    public function test_an_xls_at_the_shared_string_limit_is_let_through(): void
+    {
+        ImportGuard::checkArchive($this->xlsDeclaring(ImportGuard::xlsLimits()['strings']), 'xls');
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_an_xls_with_too_many_cell_formats_is_refused_before_reading(): void
+    {
+        config(['sheet.import_xls_limits' => ['formats' => 40]]);
+        $book = new Book;
+        $sheet = $book->getActiveSheet();
+        for ($row = 1; $row <= 60; $row++) {
+            $sheet->setCellValue('A'.$row, 'x');
+            $sheet->getStyle('A'.$row)->getNumberFormat()->setFormatCode('0.'.str_repeat('0', $row % 30).'"'.$row.'"');
+        }
+        $path = $this->files[] = tempnam(sys_get_temp_dir(), 'xf').'.xls';
+        IOFactory::createWriter($book, 'Xls')->save($path);
+
+        $this->expectExceptionMessage(ImportGuard::TOO_MANY_PARTS_MESSAGE);
+        ImportGuard::checkArchive($path, 'xls');
+    }
+
+    public function test_the_xls_limits_can_be_lowered_but_not_raised(): void
+    {
+        config(['sheet.import_xls_limits' => ['strings' => 10, 'formats' => 10_000_000]]);
+
+        $this->assertSame(10, ImportGuard::xlsLimits()['strings']);
+        $this->assertSame(ImportGuard::XLS_RECORD_LIMITS['formats'], ImportGuard::xlsLimits()['formats']);
+    }
+
+    public function test_an_ordinary_xls_still_imports(): void
+    {
+        $this->actingAs(User::factory()->withPersonalTeam()->create());
+        $book = new Book;
+        $book->getActiveSheet()->fromArray([['Name', 'Qty'], ['Gadget', 7]]);
+        $path = $this->files[] = tempnam(sys_get_temp_dir(), 'ok').'.xls';
+        IOFactory::createWriter($book, 'Xls')->save($path);
+
+        $this->post(route('spreadsheets.from-file'), ['file' => new UploadedFile($path, 'ok.xls', null, null, true)])
+            ->assertRedirect()->assertSessionMissing('error');
+
+        $this->assertDatabaseHas('cells', ['raw_value' => 'Gadget']);
     }
 }

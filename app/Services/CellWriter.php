@@ -13,8 +13,12 @@ use App\Services\Formula\Recalculator;
  */
 class CellWriter
 {
-    /** Most cells worked out one by one in the write; past it, the whole sheet is worked out after. */
-    private const MAX_WORKED_OUT_INLINE = 200;
+    /**
+     * Most cells worked out one by one in the write; past it, the whole sheet is worked out after. EA-8 measured both
+     * on a 100,000-cell sheet: 1,000 cells one by one take 0.8 s (1.4 s when every one feeds a total), the whole sheet
+     * 3.4 s, all of it inside the write lock that every other person's save waits on. It was 200.
+     */
+    public const MAX_WORKED_OUT_INLINE = 1000;
 
     private const COVERED_MESSAGE = 'That cell is part of a merged cell. Its contents go in the first cell.';
 

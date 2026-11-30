@@ -9,6 +9,8 @@ Start here. Pages are grouped by who reads them; anything not listed is history 
 - [deployment-runbook.md](deployment-runbook.md): the operations runbook. Health endpoints, logs, rollback, backups,
   dependency advisories and the settings only the owner can change.
 - [load-testing.md](load-testing.md): the queued load-test harness (`scripts/run-load-test.sh`).
+- [programme/EA8_MEASUREMENT.md](programme/EA8_MEASUREMENT.md): the concurrent HTTP measurement (`scripts/load-test/`),
+  before and after EA-4, and what it changed.
 
 ## Using and extending the product
 

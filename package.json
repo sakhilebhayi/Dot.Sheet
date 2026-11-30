@@ -12,7 +12,7 @@
         "@tailwindcss/vite": "^4.3.3",
         "axe-core": "4.10.3",
         "axios": "^1.11.0",
-        "concurrently": "^9.0.1",
+        "concurrently": "^10.0.7",
         "laravel-vite-plugin": "^3.0.0",
         "tailwindcss": "^4.3.3",
         "vite": "^8.0.0"

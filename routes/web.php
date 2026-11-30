@@ -227,6 +227,18 @@ Route::middleware([
     });
 });
 
+// Vulnerability disclosure (RFC 9116), the ecosystem's contact and policy on InfoDot (EA-7, O-15). A route, not a
+// file under public/, so it answers whichever folder the host serves. When Expires is near, move it forward a year:
+// SecurityTxtTest fails once it has passed.
+Route::get('/.well-known/security.txt', fn () => response(implode("\n", [
+    '# Dot.Sheets vulnerability disclosure (RFC 9116)',
+    'Contact: mailto:privacy@infodot.co.za',
+    'Policy: https://infodot.co.za/security',
+    'Expires: 2027-10-31T00:00:00.000Z',
+    'Preferred-Languages: en',
+    'Canonical: https://sheets.infodot.co.za/.well-known/security.txt',
+])."\n", 200, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'public, max-age=86400']))->name('security.txt');
+
 // Readiness for uptime monitors: /up says PHP answers, this says the app can do its job.
 Route::get('/ready', ReadyController::class)->name('ready');
 

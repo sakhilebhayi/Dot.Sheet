@@ -20,7 +20,7 @@ php artisan queue:monitor redis:default --max=100
 
 - [ ] Confirm `QUEUE_CONNECTION=redis` in production env.
 - [ ] Publish Horizon config once and commit `config/horizon.php` if customized.
-- [ ] Start Horizon via Supervisor using [deploy/supervisor/horizon.conf.example](../deploy/supervisor/horizon.conf.example).
+- [ ] Start Horizon via Supervisor using [deploy/supervisor/horizon.conf.example](supervisor-examples/horizon.conf.example).
 - [ ] Validate Horizon process is healthy:
 
 ```bash
@@ -30,8 +30,8 @@ php artisan horizon:supervisor-status
 
 ## Supervisor
 
-- [ ] Copy [deploy/supervisor/horizon.conf.example](../deploy/supervisor/horizon.conf.example) to `/etc/supervisor/conf.d/dotsheet-horizon.conf`.
-- [ ] Optionally copy [deploy/supervisor/queue-worker.conf.example](../deploy/supervisor/queue-worker.conf.example) for additional workers.
+- [ ] Copy [deploy/supervisor/horizon.conf.example](supervisor-examples/horizon.conf.example) to `/etc/supervisor/conf.d/dotsheet-horizon.conf`.
+- [ ] Optionally copy [deploy/supervisor/queue-worker.conf.example](supervisor-examples/queue-worker.conf.example) for additional workers.
 - [ ] Reload supervisor:
 
 ```bash

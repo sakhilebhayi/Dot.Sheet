@@ -12,11 +12,15 @@ name: CI
 #            the build's manifest contains every entry the views ask for (the
 #            missing-manifest 500 that broke the Dot.Projects login pages on
 #            2026-10-17).
-#   informs: composer and npm audit. Making them blocking would turn every run
-#            red whenever a new advisory lands (Dot.Agents sat red for a month
-#            that way), so they warn instead. composer audit is clean today;
-#            npm audit still reports build-time advisories that need a
-#            tailwindcss 3 -> 4 major upgrade (an owner decision).
+#            The dependency audit gates too (EA-7, O-04): composer audit reads
+#            composer.lock (before, it ran without an install and audited
+#            nothing) and npm audit reads package-lock.json. Both fail on a
+#            high or critical advisory; low and moderate ones are printed as
+#            warnings. An advisory that cannot be fixed yet is accepted by
+#            name, with a reason, in composer.json config.audit.ignore, not by
+#            switching the gate off.
+#   informs: line coverage, printed by the tests job (pcov) as a number to
+#            watch. It is not a gate: a floor would be gamed before it helped.
 on:
   push:
     branches: [main]
@@ -45,7 +49,7 @@ jobs:
         with:
           php-version: '8.4'
           tools: composer:v2
-          coverage: none
+          coverage: pcov
           extensions: mbstring, intl, sqlite3, pdo_sqlite, bcmath, gd, zip, xml, fileinfo
 
       - name: Install PHP dependencies
@@ -59,8 +63,11 @@ jobs:
       - name: Code style (Pint)
         run: vendor/bin/pint --test
 
-      - name: Tests
-        run: php artisan test --compact
+      # Coverage is measured on every run (O-14) and shown in the job summary; it does not gate.
+      - name: Tests (with line coverage)
+        run: |
+          php artisan test --compact --coverage-clover=coverage.xml
+          php -r '$x = simplexml_load_file("coverage.xml"); $m = $x->project->metrics; $pct = (int) $m["statements"] ? round(100 * (int) $m["coveredstatements"] / (int) $m["statements"], 1) : 0; echo "Line coverage: {$pct}% ({$m["coveredstatements"]} of {$m["statements"]} statements)\n";' | tee -a "$GITHUB_STEP_SUMMARY"
 
   static-analysis:
     name: PHPStan (static analysis)
@@ -197,10 +204,9 @@ jobs:
           retention-days: 7
 
   audit:
-    name: Dependency audit (informational)
+    name: Dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -208,29 +214,34 @@ jobs:
           php-version: '8.4'
           tools: composer:v2
           coverage: none
-      - name: Composer audit
-        continue-on-error: true
-        run: composer audit --no-interaction || echo "::warning::composer audit reports advisories (not blocking)"
+      # --locked reads composer.lock, so no install is needed and the audit covers what ships.
+      - name: Composer audit (fails on high or critical)
+        run: |
+          composer audit --locked --no-interaction --format=plain || true
+          composer audit --locked --no-interaction --abandoned=report --ignore-severity=low --ignore-severity=medium
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: npm audit
-        continue-on-error: true
-        run: npm audit --audit-level=moderate || echo "::warning::npm audit reports advisories (not blocking; remaining ones need a tailwindcss 3 -> 4 major upgrade)"
+      - name: npm audit (fails on high or critical)
+        run: |
+          npm audit --audit-level=low || echo "::warning::npm audit reports low or moderate advisories (not blocking)"
+          npm audit --audit-level=high
 
   gate:
     name: Quality gate (all checks must pass)
     runs-on: ubuntu-latest
-    needs: [tests, static-analysis, assets, browser]
+    needs: [tests, static-analysis, assets, browser, audit]
     if: always()
     steps:
-      - name: Require tests, static analysis, assets and browser tests to have passed
+      - name: Require tests, static analysis, assets, browser tests and the dependency audit to have passed
         run: |
           echo "tests:           ${{ needs.tests.result }}"
           echo "static-analysis: ${{ needs.static-analysis.result }}"
           echo "assets:          ${{ needs.assets.result }}"
           echo "browser:         ${{ needs.browser.result }}"
+          echo "audit:           ${{ needs.audit.result }}"
           [ "${{ needs.tests.result }}" = "success" ] || exit 1
           [ "${{ needs.static-analysis.result }}" = "success" ] || exit 1
           [ "${{ needs.assets.result }}" = "success" ] || exit 1
           [ "${{ needs.browser.result }}" = "success" ] || exit 1
+          [ "${{ needs.audit.result }}" = "success" ] || exit 1

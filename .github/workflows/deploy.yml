@@ -21,7 +21,9 @@ name: Deploy to Production
 #   1. CI gate (ci.yml): tests, Pint, PHPStan, frontend build + Vite manifest check.
 #   2. Builds the frontend on the runner (the host has no Node) and syncs it to
 #      public/build.incoming on the host.
-#   3. On the host: rollback copy, maintenance mode, code to origin/main,
+#   3. On the host: rollback copy, maintenance mode, code to the exact commit the CI gate tested (EA-7, O-09:
+#      github.sha, refused unless it is on origin/main; before, origin/main was re-read on the host, so a
+#      merge landing during the run would ship untested code),
 #      pre-flight before maintenance mode (APP_URL's host, central sign-in enforced; refused, never
 #      changed), composer install, production invariants (APP_DEBUG forced false, APP_ENV forced production; a
 #      warning, not a change, for an http APP_URL, or a .env that
@@ -162,6 +164,7 @@ jobs:
               DEPLOY_PATH="$APP_PATH" \
               MODE="${{ needs.confirm.outputs.mode }}" \
               MIGRATE="${{ needs.confirm.outputs.migrate }}" \
+              RELEASE_SHA="${{ github.sha }}" \
               REPO_URL="$REPO_URL" \
               SITE_URL="$SITE_URL" \
               'bash -s' <<'DEPLOY'
@@ -172,6 +175,10 @@ jobs:
           APPDIR="$(basename "$DEPLOY_PATH")"
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
+          case "$RELEASE_SHA" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;;
+            *) echo "::error::No commit to release (RELEASE_SHA='$RELEASE_SHA')."; exit 1 ;;
+          esac
           [ -f .env ] || { echo "::error::$DEPLOY_PATH has no .env. This pipeline updates a LIVE install; a first install needs its own bootstrap."; exit 1; }
           [ -d public/build.incoming ] || { echo "::error::the staged frontend (public/build.incoming) is missing -- the upload step did not run."; exit 1; }
 
@@ -249,11 +256,12 @@ jobs:
             git init -q
             git remote add origin "$REPO_URL"
             git fetch -q origin main
-            git reset -q origin/main
+            git merge-base --is-ancestor "$RELEASE_SHA" origin/main || { echo "::error::$RELEASE_SHA (the commit the CI gate tested) is not on origin/main."; exit 1; }
+            git reset -q "$RELEASE_SHA"
             echo "== Tracked files that differ on the host (replaced by main; copies are in the rollback tar):"
             git status --short | grep -v '^??' || echo "   (none)"
             git checkout -q -- .
-            git checkout -q -B main origin/main
+            git checkout -q -B main "$RELEASE_SHA"
           else
             echo "== Current release: $(git rev-parse --short HEAD)"
             if [ "$MODE" = "adopt" ]; then
@@ -270,11 +278,13 @@ jobs:
               git status --short | grep -v '^??' | head -40 || echo "   (none)"
             fi
             git fetch -q origin main
+            # Checked before maintenance mode: a commit that is not on main stops the run with the site still up.
+            git merge-base --is-ancestor "$RELEASE_SHA" origin/main || { echo "::error::$RELEASE_SHA (the commit the CI gate tested) is not on origin/main."; exit 1; }
             $PHP artisan down --retry=30 || true
-            git reset --hard origin/main
-            git checkout -q -B main origin/main
+            git reset --hard "$RELEASE_SHA"
+            git checkout -q -B main "$RELEASE_SHA"
           fi
-          echo "== Code: $(git rev-parse --short HEAD)"
+          echo "== Code: $(git rev-parse --short HEAD) (tested commit ${RELEASE_SHA:0:7}; origin/main is $(git rev-parse --short origin/main))"
 
           # ---- files on the host that main does not have
           # Untracked files survive a takeover on purpose (.env, uploads, local
@@ -324,6 +334,19 @@ jobs:
           fi
           echo "== APP_ENV forced to production: $(grep '^APP_ENV=' .env | tail -1)"
           if grep -qE '^APP_URL=http://' .env; then echo "::warning::APP_URL is http://, not https://; set it to the https address."; fi
+          # EA-7 (O-10): one laravel.log that grows for ever becomes a daily file kept 14 days (LOG_DAILY_DAYS).
+          # Only the stock `single` is switched; any other choice in the host .env is the owner's and is left alone.
+          if grep -qE '^LOG_STACK="?single"?$' .env || ! grep -q '^LOG_STACK=' .env; then
+            if grep -q '^LOG_STACK=' .env; then sed -i 's/^LOG_STACK=.*/LOG_STACK=daily/' .env; else printf '\nLOG_STACK=daily\n' >> .env; fi
+            echo "== LOG_STACK set to daily (laravel-YYYY-MM-DD.log, 14 days kept)"
+          fi
+          # The old single file is compressed once, aside, so it stops growing and leaves the served tree's size alone.
+          if [ -f storage/logs/laravel.log ] && grep -q '^LOG_STACK=daily' .env; then
+            OLD_LOG="storage/logs/laravel-before-daily-$STAMP.log"
+            mv storage/logs/laravel.log "$OLD_LOG" && gzip -9 "$OLD_LOG" && chmod 600 "$OLD_LOG.gz" && echo "== Old laravel.log kept as $OLD_LOG.gz" || echo "::warning::could not set the old laravel.log aside; continuing"
+          fi
+          # Compressed copies of the old single log older than 90 days go.
+          find storage/logs -maxdepth 1 -name 'laravel-before-daily-*.log.gz' -mtime +90 -delete 2>/dev/null || true
           # Production is SQLite on a cPanel shared host: no Redis, no websocket
           # server. Warn (never change; the owner edits .env) when the host .env
           # asks for something that host cannot serve. An unset key falls back

@@ -21,7 +21,7 @@ class RunBackupCommand extends Command
 
     public function handle(): int
     {
-        $retentionDays = (int) ($this->option('retention-days') ?: env('BACKUP_RETENTION_DAYS', 14));
+        $retentionDays = (int) ($this->option('retention-days') ?: config('sheet.backup_retention_days', 14));
         $retentionDays = max(1, $retentionDays);
 
         $backupRoot = storage_path('app/backups');

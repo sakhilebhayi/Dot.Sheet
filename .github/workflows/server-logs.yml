@@ -53,7 +53,9 @@ jobs:
               'bash -s' <<'LOGS'
           set -euo pipefail
           cd "$DEPLOY_PATH"
-          latest=$(ls -1t storage/logs/*.log 2>/dev/null | head -1 || true)
+          # The application log, daily since EA-7 (laravel-YYYY-MM-DD.log) or the old single laravel.log; not the
+          # cron-*.log files, which are rewritten every minute and would always be the newest.
+          latest=$(ls -1t storage/logs/laravel*.log 2>/dev/null | head -1 || true)
           if [ -z "$latest" ]; then
             echo "No log files in storage/logs."
             exit 0

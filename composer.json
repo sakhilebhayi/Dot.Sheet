@@ -96,6 +96,9 @@
             "php-http/discovery": true
         }
     },
+    "conflict": {
+        "symfony/console": ">=8.2.0"
+    },
     "minimum-stability": "stable",
     "prefer-stable": true
 }

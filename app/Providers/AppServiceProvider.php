@@ -8,10 +8,14 @@ use App\Models\Membership;
 use App\Models\Spreadsheet;
 use App\Policies\SpreadsheetPolicy;
 use App\Services\AccountNotices;
+use App\Services\Connect\SheetConnect;
 use App\Services\Integrations\ForwardNoticesToNotify;
 use App\Support\EssentialCron;
 use App\Support\LockTolerant\DatabaseSessionHandler as LockTolerantSessionHandler;
 use App\Support\LockTolerant\RateLimiter as LockTolerantRateLimiter;
+use Dot\Connect\Contracts\RecordsProvider;
+use Dot\Connect\Contracts\ReferenceOpener;
+use Dot\Connect\Contracts\SummaryProvider;
 use Dot\Connect\Events\ConnectEventReceived;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -41,6 +45,11 @@ class AppServiceProvider extends ServiceProvider
         // EA-10 (P-11): a hit that cannot be counted because the database is busy no longer fails the request.
         // Extended, not rebound: the cache provider is deferred and would register its own limiter after this one.
         $this->app->extend(RateLimiter::class, fn ($limiter, $app) => new LockTolerantRateLimiter($app->make('cache')->driver($app['config']->get('cache.limiter'))));
+
+        // R-81: what Dot.Sheet answers on the Connect routes every platform shares (summary, records, open).
+        $this->app->bind(SummaryProvider::class, SheetConnect::class);
+        $this->app->bind(RecordsProvider::class, SheetConnect::class);
+        $this->app->bind(ReferenceOpener::class, SheetConnect::class);
     }
 
     /**

@@ -32,6 +32,9 @@ class FakeHub
     /** @var list<Request> */
     public array $requests = [];
 
+    /** @var (\Closure(Request): mixed)|null what another platform (https://<key>.hub.test) answers; by default `{"ok": true}` to anything */
+    public ?\Closure $elsewhere = null;
+
     /** @var array<string, mixed>|null a refusal for the next pass request */
     public ?array $refuse = null;
 
@@ -47,7 +50,11 @@ class FakeHub
 
             // Another platform (https://<key>.hub.test) answers anything; everything else is left to the host's own fakes.
             if (! str_starts_with($request->url(), self::URL.'/')) {
-                return str_ends_with((string) parse_url($request->url(), PHP_URL_HOST), '.hub.test') ? Http::response(['ok' => true]) : null;
+                if (! str_ends_with((string) parse_url($request->url(), PHP_URL_HOST), '.hub.test')) {
+                    return null;
+                }
+
+                return $this->elsewhere !== null ? ($this->elsewhere)($request) : Http::response(['ok' => true]);
             }
 
             $this->requests[] = $request;

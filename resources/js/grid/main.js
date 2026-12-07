@@ -5,6 +5,7 @@ import { Copies } from './copies';
 import { cellName, columnIndex, columnName, decimalsShown, FILL_COLOURS, listAt, SHEET_COLOURS, show, TEXT_COLOURS, TEXT_SIZES } from './format';
 import { Grid } from './grid';
 import { Macros } from './macros';
+import { Library } from './library';
 import { Names } from './names';
 import { Workflows } from './workflows';
 import { Protection } from './protection';
@@ -219,6 +220,13 @@ const importReport = new ImportReport({
     opening: () => closeOtherPanels(importReport),
     back: () => sheet.focus({ preventScroll: true }),
 });
+const library = boot.library ? new Library({
+    server,
+    importFrom: (file) => importInto(file, (into) => server.importFromLibrary(into, file.uuid)),
+    resized: panelMoved,
+    opening: () => closeOtherPanels(library),
+    back: () => sheet.focus({ preventScroll: true }),
+}) : null;
 const sheetCheck = new SheetCheck({
     server,
     canEdit: () => boot.canEdit,
@@ -371,7 +379,7 @@ function showMarks(marks) {
 
 /** One panel at a time, so the sheet gives up its room once. */
 function closeOtherPanels(keep) {
-    for (const panel of [notes, sharing, copies, names, workflows, protectionPanel, approval, assistant, explain, sheetCheck, askPanel, importReport, charts, pivots, macros]) {
+    for (const panel of [notes, sharing, copies, names, workflows, protectionPanel, approval, assistant, explain, sheetCheck, askPanel, importReport, charts, pivots, macros, library]) {
         if (panel && panel !== keep && !panel.closed) panel.toggle(false);
     }
 }
@@ -2962,7 +2970,7 @@ sheet.addEventListener('dblclick', (e) => {
 
 /* Importing a file. It writes over the sheet from A1, so it says so first, and a large file runs in the background. */
 
-async function importInto(file) {
+async function importInto(file, send = (into) => server.importFile(into, file)) {
     if (file.size > MAX_IMPORT) {
         note('That file is larger than 10 MB.');
         return;
@@ -2975,19 +2983,20 @@ async function importInto(file) {
     const { cells, copied } = before.body;
     const excel = /\.(xlsx?|ods)$/i.test(file.name) ? ' Only the first sheet of the file comes in. To bring them all, start a new spreadsheet from it.' : '';
     if (cells === 0 && !excel) {
-        sendImport(file);
+        sendImport(file, send);
         return;
     }
     const sheetName = boot.tabs.find((t) => t.id === tab)?.name;
     const over = cells === 0 ? '' : ` It writes over ${sheetName} from A1, and cells outside the file stay.`;
     const safe = cells === 0 ? '' : copied ? ' The sheet as it is now is kept as a copy.' : ' This sheet is too large to copy first, so this cannot be undone.';
-    ask(`Import ${file.name}?${over}${excel}${safe}`, 'Import', () => sendImport(file), 'Leave the sheet as it is');
+    ask(`Import ${file.name}?${over}${excel}${safe}`, 'Import', () => sendImport(file, send), 'Leave the sheet as it is');
 }
 
-async function sendImport(file) {
+/** `file` needs a name only; `send` is how it reaches the server: an upload, or a pick from the Dot.Files library. */
+async function sendImport(file, send) {
     const into = tab;
     note(`Importing ${file.name}.`);
-    const { ok, status, body } = await server.importFile(into, file);
+    const { ok, status, body } = await send(into);
     if (!ok) {
         refused(status, body);
         return;
@@ -3044,6 +3053,7 @@ function choices(query) {
             { label: 'Find and replace', run: () => openFind() },
             { label: 'Macros', hint: 'Record edits and play them back', run: () => macros.toggle(true) },
             { label: 'Import a file', hint: 'CSV or Excel', run: () => importPicker.click() },
+            ...(library ? [{ label: 'Import from Dot.Files', hint: 'A CSV or Excel file in this business’s library', run: () => library.toggle(true) }] : []),
             { label: 'Freeze above and left of this cell', run: freezeHere },
             { label: 'Unfreeze', run: () => saveFreeze(0, 0) },
             { label: 'Add a sheet', run: addSheet },

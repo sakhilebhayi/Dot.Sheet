@@ -10,7 +10,6 @@ use App\Models\Spreadsheet;
 use App\Models\SpreadsheetInvitation;
 use App\Services\ExportTooLargeException;
 use App\Services\IdeaStarts;
-use App\Services\ImportRefused;
 use App\Services\Integrations\FilesLibrary;
 use App\Services\ProtectionRefused;
 use App\Services\SheetImports;
@@ -21,7 +20,7 @@ use App\Services\SpreadsheetImportExportService;
 use App\Services\TemplateCatalogue;
 use App\Services\WorkbookApprovals;
 use App\Services\WorkbookBuilder;
-use App\Services\WorkbookImporter;
+use App\Services\WorkbookFromFile;
 use App\Services\WorkbookWriter;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -160,7 +159,7 @@ class SpreadsheetController extends Controller
      * Start from a file: a new workbook named after it. An Excel or ODS file comes across whole, every
      * sheet with its formulas and formatting, with a report of whatever it could not bring.
      */
-    public function fromFile(Request $request, WorkbookImporter $importer)
+    public function fromFile(Request $request, WorkbookFromFile $workbooks)
     {
         $validated = $request->validate([
             // By extension: an ODS file reads as a plain zip to anything that sniffs it, and each reader
@@ -173,44 +172,15 @@ class SpreadsheetController extends Controller
             'file.max' => 'That file is larger than 10 MB.',
         ]);
 
-        $file = $request->file('file');
-        $teamId = $this->teamToAddTo($validated['team_id'] ?? null);
-        $name = Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 255, '') ?: 'Imported spreadsheet';
-        $extension = strtolower($file->getClientOriginalExtension());
+        $made = $workbooks->create($request->file('file'), $request->user(), $this->teamToAddTo($validated['team_id'] ?? null));
 
-        if (in_array($extension, ['xlsx', 'xls', 'ods'], true)) {
-            try {
-                if ($importer->fits($file->getRealPath(), $extension)) {
-                    $spreadsheet = $importer->import($file->getRealPath(), $extension, $name, $request->user(), $teamId);
-
-                    return redirect()->route('spreadsheets.show', $spreadsheet)->with('import_report', true);
-                }
-            } catch (ImportRefused $e) {
-                return back()->with('error', $e->getMessage());
-            } catch (\Exception $e) {
-                report($e);
-
-                return back()->with('error', SpreadsheetImportExportService::UNREADABLE_MESSAGE);
-            }
+        if ($made['spreadsheet'] === null) {
+            return back()->with('error', $made['error']);
         }
 
-        $spreadsheet = Spreadsheet::create([
-            'uuid' => (string) Str::uuid(),
-            'owner_id' => $request->user()->id,
-            'team_id' => $teamId,
-            'name' => $name,
-            'settings' => [],
-        ]);
-
-        $result = (new SpreadsheetImportExportService)->importFile($spreadsheet, $file, $spreadsheet->defaultSheetTab());
-        if (! ($result['success'] ?? false)) {
-            $spreadsheet->delete();
-
-            return back()->with('error', $result['error'] ?? SpreadsheetImportExportService::UNREADABLE_MESSAGE);
-        }
-
-        return redirect()->route('spreadsheets.show', $spreadsheet)
-            ->with('success', in_array($extension, ['xlsx', 'xls', 'ods'], true) ? 'That file is too large to read whole, so its first sheet came in as values, without formulas or formatting.' : null);
+        return $made['report']
+            ? redirect()->route('spreadsheets.show', $made['spreadsheet'])->with('import_report', true)
+            : redirect()->route('spreadsheets.show', $made['spreadsheet'])->with('success', $made['note']);
     }
 
     /** A read-only member (viewer) may belong to a team but not add sheets to it. */

@@ -3,6 +3,7 @@
 namespace App\Services\Integrations;
 
 use App\Models\Spreadsheet;
+use App\Models\Team;
 use App\Models\User;
 use Dot\Connect\Documents\Library;
 use Dot\Connect\Exceptions\ConnectUnavailable;
@@ -70,7 +71,57 @@ final class FilesLibrary
      */
     public function fetch(Spreadsheet $spreadsheet, User $user, string $uuid): array
     {
-        $library = $this->library($spreadsheet, $user);
+        return $this->fetchFrom($this->library($spreadsheet, $user), $uuid);
+    }
+
+    /** A business has a library here for this person: Connect is on and both are known to InfoDot. */
+    public function availableIn(?Team $team, User $user): bool
+    {
+        return Connect::enabled() && $team !== null && ! $team->personal_team
+            && filled($team->infodot_team_uuid) && filled($user->infodot_user_uuid);
+    }
+
+    /**
+     * One document's name and size, for the page that asks before a new workbook is started from it.
+     *
+     * @return array{uuid: string, name: string, size: int, readable: bool}
+     *
+     * @throws FilesRefused
+     */
+    public function describeIn(Team $team, User $user, string $uuid): array
+    {
+        $library = Library::for((string) $user->infodot_user_uuid, (string) $team->infodot_team_uuid);
+        $document = $this->asking(fn () => $library->find($uuid));
+
+        if ($document === null) {
+            throw new FilesRefused('Dot.Files no longer has that document, or it is not yours to open.', 404);
+        }
+
+        $name = basename((string) ($document['name'] ?? ''));
+        $size = (int) ($document['size'] ?? 0);
+
+        return ['uuid' => $uuid, 'name' => $name, 'size' => $size, 'readable' => $this->reads($name, $size)];
+    }
+
+    /**
+     * The same as fetch, for a document that is not yet in any workbook.
+     *
+     * @return array{file: UploadedFile, name: string, version: int}
+     *
+     * @throws FilesRefused
+     */
+    public function fetchIn(Team $team, User $user, string $uuid): array
+    {
+        return $this->fetchFrom(Library::for((string) $user->infodot_user_uuid, (string) $team->infodot_team_uuid), $uuid);
+    }
+
+    /**
+     * @return array{file: UploadedFile, name: string, version: int}
+     *
+     * @throws FilesRefused
+     */
+    private function fetchFrom(Library $library, string $uuid): array
+    {
         $document = $this->asking(fn () => $library->find($uuid));
 
         if ($document === null) {

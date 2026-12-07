@@ -23,6 +23,7 @@ use App\Http\Controllers\GridTabController;
 use App\Http\Controllers\GuardianHealthController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\NoticeController;
+use App\Http\Controllers\OpenFromFilesController;
 use App\Http\Controllers\ReadyController;
 use App\Http\Controllers\ReconfirmThroughInfoDotController;
 use App\Http\Controllers\SchedulerProbeController;
@@ -210,6 +211,10 @@ Route::middleware([
     });
 
     Route::post('spreadsheets/{spreadsheet}/import', [SpreadsheetController::class, 'import'])->middleware(['throttle:30,1', RefuseSealedWorkbook::class])->name('spreadsheets.import');
+    // R-81 phase 3: "Open in Dot.Sheet" from Dot.Files. The page asks first; only the button starts a workbook. 404 unless Dot Connect is on.
+    Route::get('open/files/{uuid}', [OpenFromFilesController::class, 'show'])->middleware('throttle:60,1')->name('open.files');
+    Route::post('open/files/{uuid}', [OpenFromFilesController::class, 'store'])->middleware('throttle:20,1')->name('open.files.store');
+
     // R-81: import from the business's Dot.Files library (only when Dot Connect is on; otherwise both answer 404).
     Route::get('spreadsheets/{spreadsheet}/library', [GridLibraryController::class, 'index'])->middleware('throttle:60,1')->name('grid.library');
     Route::post('spreadsheets/{spreadsheet}/library/import', [GridLibraryController::class, 'import'])->middleware(['throttle:30,1', RefuseSealedWorkbook::class])->name('grid.library.import');

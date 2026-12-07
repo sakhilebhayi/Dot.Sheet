@@ -52,6 +52,7 @@ export class Server {
         this.workflowsAt = `/spreadsheets/${spreadsheetId}/workflows`;
         this.approvalAt = `/spreadsheets/${spreadsheetId}/approval`;
         this.filedAt = `/spreadsheets/${spreadsheetId}/filed`;
+        this.library = `/spreadsheets/${spreadsheetId}/library`;
         this.queue = Promise.resolve();
         this.lost = () => {};
     }
@@ -220,6 +221,17 @@ export class Server {
         form.append('file', file);
         form.append('sheet_tab_id', tab);
         return upload(this.imports, form);
+    }
+
+    libraryFiles(search, before) {
+        const query = new URLSearchParams();
+        if (search) query.set('search', search);
+        if (before) query.set('before', before);
+        return json(`${this.library}?${query}`);
+    }
+
+    importFromLibrary(tab, document) {
+        return json(`${this.library}/import`, { method: 'POST', body: JSON.stringify({ document, sheet_tab_id: tab }) });
     }
 
     importStatus(batch) {

@@ -47,15 +47,20 @@ class PassVerifierTest extends DotConnectTestCase
         $this->assertSame(1, $this->hub->hits['jwks']);
     }
 
-    /** @return array<string, array{array<string, mixed>, array<string, mixed>}> */
+    /**
+     * Times (iat, nbf, exp) are seconds from now. They are turned into clock times when the test runs, not when this
+     * list is built: a host's whole suite can take longer than a pass lives, and the list is built before it starts.
+     *
+     * @return array<string, array{array<string, mixed>, array<string, mixed>}>
+     */
     public static function forgeries(): array
     {
         return [
             'for another platform' => [['aud' => 'finance'], []],
             'from another issuer' => [['iss' => 'https://evil.test'], []],
-            'expired' => [['iat' => time() - 900, 'nbf' => time() - 900, 'exp' => time() - 600], []],
-            'not valid yet' => [['iat' => time() + 600, 'nbf' => time() + 600, 'exp' => time() + 900], []],
-            'lives too long' => [['exp' => time() + 86400], []],
+            'expired' => [['iat' => -900, 'nbf' => -900, 'exp' => -600], []],
+            'not valid yet' => [['iat' => 600, 'nbf' => 600, 'exp' => 900], []],
+            'lives too long' => [['exp' => 86400], []],
             'no expiry' => [['exp' => null], []],
             'no caller' => [['azp' => null, 'sub' => 'platform:infodot'], []],
             'caller is not a platform key' => [['azp' => 'Sheet;drop', 'sub' => 'platform:Sheet;drop'], []],
@@ -80,6 +85,12 @@ class PassVerifierTest extends DotConnectTestCase
     #[DataProvider('forgeries')]
     public function test_a_pass_that_is_not_exactly_right_is_refused(array $claims, array $header): void
     {
+        foreach (['iat', 'nbf', 'exp'] as $time) {
+            if (is_int($claims[$time] ?? null)) {
+                $claims[$time] += time();
+            }
+        }
+
         $this->expectException(PassRejected::class);
 
         $this->verify($this->hub->pass($claims, $header));

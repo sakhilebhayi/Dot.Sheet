@@ -329,6 +329,24 @@
         </aside>
     @endif
 
+    @if ($boot['library'])
+        {{-- R-81: the business's library in Dot.Files. The file stays there; the sheet takes its figures. --}}
+        <aside class="dock" id="library" aria-label="Import from Dot.Files" hidden>
+            <div class="dock-head">
+                <h2>From Dot.Files</h2>
+                <button class="tool" type="button" id="library-close" aria-label="Close Dot.Files">×</button>
+            </div>
+            <p class="dock-note">CSV and Excel files in this business’s library. The file stays in Dot.Files, and its page there shows this workbook uses it.</p>
+            <form class="dock-form" id="library-form" role="search">
+                <label for="library-search">Find a file</label>
+                <input id="library-search" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Name or folder">
+                <button class="button" type="submit">Find</button>
+            </form>
+            <p class="dock-note" id="library-state" role="status"></p>
+            <ul class="people dock-list" id="library-list"></ul>
+        </aside>
+    @endif
+
     <aside class="dock" id="names" aria-label="Named ranges" hidden>
         <div class="dock-head">
             <h2>Named ranges</h2>

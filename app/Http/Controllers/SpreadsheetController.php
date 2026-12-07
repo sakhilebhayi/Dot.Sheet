@@ -11,11 +11,12 @@ use App\Models\SpreadsheetInvitation;
 use App\Services\ExportTooLargeException;
 use App\Services\IdeaStarts;
 use App\Services\ImportRefused;
+use App\Services\Integrations\FilesLibrary;
 use App\Services\ProtectionRefused;
+use App\Services\SheetImports;
 use App\Services\SheetPage;
 use App\Services\SheetPrint;
 use App\Services\SheetProtections;
-use App\Services\SheetVersions;
 use App\Services\SpreadsheetImportExportService;
 use App\Services\TemplateCatalogue;
 use App\Services\WorkbookApprovals;
@@ -317,6 +318,8 @@ class SpreadsheetController extends Controller
         $this->authorize('delete', $spreadsheet);
 
         $name = $spreadsheet->name;
+        // R-81: its entry in the business's Dot.Files library goes with it (asked while the person may still be named).
+        app(FilesLibrary::class)->unlist($spreadsheet, Auth::user());
         $spreadsheet->delete();
 
         return redirect()->route('spreadsheets.index')
@@ -339,40 +342,13 @@ class SpreadsheetController extends Controller
             'file.max' => 'That file is larger than 10 MB.',
         ]);
 
-        $tab = $this->resolveSheetTab($request, $spreadsheet);
-        $file = $request->file('file');
-        if ($tab !== null) {
-            try {
-                app(SheetProtections::class)->refuseAny($spreadsheet, $tab->id, Auth::user());
-            } catch (ProtectionRefused $refused) {
-                return $request->expectsJson() ? response()->json(['message' => $refused->getMessage()], 422) : back()->with('error', $refused->getMessage());
-            }
-        }
-
-        // An import writes over what is there, and nothing else can take it back.
-        $copy = $tab !== null && SheetVersions::canCopyWhole($tab->id) && Cell::where('sheet_tab_id', $tab->id)->exists()
-            ? app(SheetVersions::class)->snapshot($spreadsheet->id, $tab->id, (int) Auth::id(), SheetVersions::SAFETY, 'Before importing '.Str::limit($file->getClientOriginalName(), 80))
-            : null;
-
-        $importer = app(WorkbookImporter::class);
-        $extension = strtolower($file->getClientOriginalExtension());
         try {
-            $result = $tab !== null && in_array($extension, ['xlsx', 'xls', 'ods'], true) && $importer->fits($file->getRealPath(), $extension)
-                ? $importer->intoSheet($file->getRealPath(), $extension, $spreadsheet, $tab)
-                : (new SpreadsheetImportExportService)->importFile($spreadsheet, $file, $tab);
-        } catch (ImportRefused $e) {
-            $result = ['success' => false, 'error' => $e->getMessage()];
-        } catch (\Exception $e) {
-            report($e);
-            $result = ['success' => false, 'error' => SpreadsheetImportExportService::UNREADABLE_MESSAGE];
+            $result = app(SheetImports::class)->into($spreadsheet, $this->resolveSheetTab($request, $spreadsheet), $request->file('file'), Auth::user());
+        } catch (ProtectionRefused $refused) {
+            return $request->expectsJson() ? response()->json(['message' => $refused->getMessage()], 422) : back()->with('error', $refused->getMessage());
         }
 
-        if (! ($result['success'] ?? false)) {
-            $copy?->delete();
-            $copy = null;
-        }
-
-        return response()->json([...$result, 'copied' => $copy !== null]);
+        return response()->json($result);
     }
 
     /**

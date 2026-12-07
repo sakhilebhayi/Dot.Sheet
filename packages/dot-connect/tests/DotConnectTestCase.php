@@ -2,6 +2,9 @@
 
 namespace Dot\Connect\Tests;
 
+use Dot\Connect\Contracts\RecordsProvider;
+use Dot\Connect\Contracts\ReferenceOpener;
+use Dot\Connect\Contracts\SummaryProvider;
 use Dot\Connect\DotConnectServiceProvider;
 use Dot\Connect\Tests\Support\FakeHub;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,6 +36,11 @@ abstract class DotConnectTestCase extends TestCase
         // The package's own table: created here when the host's migration run happened before the provider was registered.
         if (! Schema::hasTable('dotconnect_events')) {
             $this->artisan('migrate', ['--path' => dirname(__DIR__).'/database/migrations', '--realpath' => true, '--no-interaction' => true]);
+        }
+
+        // The suite tests the package as a platform that has built nothing yet, whatever the host itself offers.
+        foreach ([SummaryProvider::class, RecordsProvider::class, ReferenceOpener::class] as $contract) {
+            unset($this->app[$contract]);
         }
 
         config([

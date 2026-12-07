@@ -14,6 +14,7 @@ use App\Services\CellWriter;
 use App\Services\Formula\FunctionCatalogue;
 use App\Services\Formula\Recalculator;
 use App\Services\HideRefused;
+use App\Services\Integrations\FilesLibrary;
 use App\Services\MergeRefused;
 use App\Services\ProtectionRefused;
 use App\Services\RangeCopy;
@@ -99,6 +100,11 @@ class GridController extends Controller
     {
         $this->authorize('view', $spreadsheet);
 
+        // R-81: an editor opening a business's workbook keeps its entry in the Dot.Files library current.
+        if (Auth::user()->can('update', $spreadsheet)) {
+            app(FilesLibrary::class)->listSoon($spreadsheet, Auth::user());
+        }
+
         return view('spreadsheets.grid', [
             'spreadsheet' => $spreadsheet,
             'boot' => [
@@ -108,6 +114,8 @@ class GridController extends Controller
                 'canComment' => Auth::user()->can('comment', $spreadsheet),
                 'canShare' => Auth::user()->can('manageSharing', $spreadsheet),
                 'canKeep' => app(SheetProtections::class)->isKeeper(Auth::user(), $spreadsheet),
+                // R-81: the business's Dot.Files library can be imported from (Dot Connect on, and a business InfoDot knows).
+                'library' => Auth::user()->can('update', $spreadsheet) && app(FilesLibrary::class)->available($spreadsheet, Auth::user()),
                 'told' => session('success'),
                 'pulseEvery' => (int) config('sheet.pulse_seconds') * 1000,
                 'importReport' => $spreadsheet->settings['import_report'] ?? null,

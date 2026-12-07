@@ -12,6 +12,7 @@ use App\Http\Controllers\GridCopyController;
 use App\Http\Controllers\GridDuplicateController;
 use App\Http\Controllers\GridFilingController;
 use App\Http\Controllers\GridFormulaController;
+use App\Http\Controllers\GridLibraryController;
 use App\Http\Controllers\GridMacroController;
 use App\Http\Controllers\GridNameController;
 use App\Http\Controllers\GridPivotController;
@@ -209,6 +210,9 @@ Route::middleware([
     });
 
     Route::post('spreadsheets/{spreadsheet}/import', [SpreadsheetController::class, 'import'])->middleware(['throttle:30,1', RefuseSealedWorkbook::class])->name('spreadsheets.import');
+    // R-81: import from the business's Dot.Files library (only when Dot Connect is on; otherwise both answer 404).
+    Route::get('spreadsheets/{spreadsheet}/library', [GridLibraryController::class, 'index'])->middleware('throttle:60,1')->name('grid.library');
+    Route::post('spreadsheets/{spreadsheet}/library/import', [GridLibraryController::class, 'import'])->middleware(['throttle:30,1', RefuseSealedWorkbook::class])->name('grid.library.import');
     Route::get('spreadsheets/{spreadsheet}/import/batches/{batchId}', [SpreadsheetController::class, 'importBatchStatus'])->name('spreadsheets.import.batch-status');
     Route::get('spreadsheets/{spreadsheet}/export/workbook/{format}', [SpreadsheetController::class, 'exportWorkbook'])->whereIn('format', ['xlsx', 'ods'])->middleware('throttle:20,1')->name('spreadsheets.export.workbook');
     Route::get('spreadsheets/{spreadsheet}/export/pdf', [SpreadsheetController::class, 'exportPdf'])->middleware('throttle:20,1')->name('spreadsheets.export.pdf');

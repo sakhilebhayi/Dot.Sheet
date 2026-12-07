@@ -31,8 +31,11 @@ class SyncTeamsFromInfoDot
 {
     /**
      * @param  array<string, mixed>  $identity  the redeem response
+     * @param  bool  $followActive  make the company InfoDot says is active the current team
+     * @param  bool  $revoke  detach the person from companies InfoDot no longer lists (R-81: false when the caller
+     *                        confirms each of those with InfoDot's membership question instead)
      */
-    public function __invoke(User $user, array $identity): void
+    public function __invoke(User $user, array $identity, bool $followActive = true, bool $revoke = true): void
     {
         $companies = collect($identity['teams'] ?? [])
             ->filter(fn ($t) => is_array($t) && filled($t['uuid'] ?? null) && ! ($t['personal'] ?? false))
@@ -41,17 +44,19 @@ class SyncTeamsFromInfoDot
         $listed = $companies->filter(fn ($t) => self::admits($t));
         $held = $companies->keys()->diff($listed->keys())->map(fn ($uuid) => (string) $uuid)->values()->all();
 
-        DB::transaction(function () use ($user, $listed, $held, $identity) {
+        DB::transaction(function () use ($user, $listed, $held, $identity, $followActive, $revoke) {
             foreach ($listed as $uuid => $info) {
                 $this->apply($user, (string) $uuid, $info);
                 $this->forgetCachedTeams($user);
             }
 
             // A company InfoDot still lists but that does not hold this platform keeps its membership: only its use stops.
-            $this->revoke($user, [...$listed->keys()->map(fn ($uuid) => (string) $uuid)->all(), ...$held]);
+            if ($revoke) {
+                $this->revoke($user, [...$listed->keys()->map(fn ($uuid) => (string) $uuid)->all(), ...$held]);
+            }
             $this->forgetCachedTeams($user);
 
-            $active = $identity['current_team_uuid'] ?? null;
+            $active = $followActive ? ($identity['current_team_uuid'] ?? null) : null;
             $team = $active && $listed->has($active) ? Team::where('infodot_team_uuid', $active)->first() : null;
 
             if ($team && $user->belongsToTeam($team)) {

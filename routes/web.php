@@ -29,6 +29,7 @@ use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SpreadsheetController;
 use App\Http\Middleware\AuthenticateGuardian;
 use App\Http\Middleware\EnsureCompanyEntitled;
+use App\Http\Middleware\FollowBusinessContext;
 use App\Http\Middleware\RecordWorkbookAction;
 use App\Http\Middleware\RefuseProtectedSheet;
 use App\Http\Middleware\RefuseSealedWorkbook;
@@ -80,6 +81,8 @@ Route::middleware([
     'auth:sanctum',
     config('jetstream.auth_session'),
     'verified',
+    // R-81: the person's companies follow InfoDot during the session (off unless DOTCONNECT_ENABLED).
+    FollowBusinessContext::class,
     // R-50: a company that no longer holds Dot.Sheet (InfoDot decides) sees a plain page here instead of its data.
     EnsureCompanyEntitled::class,
     RecordWorkbookAction::class,

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Http\Middleware\EnsureCompanyEntitled;
+use App\Listeners\ApplyConnectEvent;
 use App\Models\Membership;
 use App\Models\Spreadsheet;
 use App\Policies\SpreadsheetPolicy;
@@ -11,6 +12,7 @@ use App\Services\Integrations\ForwardNoticesToNotify;
 use App\Support\EssentialCron;
 use App\Support\LockTolerant\DatabaseSessionHandler as LockTolerantSessionHandler;
 use App\Support\LockTolerant\RateLimiter as LockTolerantRateLimiter;
+use Dot\Connect\Events\ConnectEventReceived;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Notifications\Events\NotificationSent;
@@ -47,6 +49,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         EssentialCron::listen();
+
+        // R-81: changes to people and companies that InfoDot sends (only when Connect is switched on).
+        Event::listen(ConnectEventReceived::class, ApplyConnectEvent::class);
 
         // EA-10 (P-11): the `database` session driver, retrying and then skipping a save the busy database refuses,
         // so a change that was saved is never answered with a 500. SESSION_DRIVER stays `database` on the host.

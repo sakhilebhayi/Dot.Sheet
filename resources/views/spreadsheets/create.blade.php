@@ -12,7 +12,7 @@
                     <select id="team_id" name="team_id" @error('team_id') aria-invalid="true" aria-describedby="error-team-id" @enderror>
                         <option value="">You</option>
                         @foreach (auth()->user()->allTeams() as $team)
-                            <option value="{{ $team->id }}" @selected(old('team_id') == $team->id)>{{ $team->name }}</option>
+                            <option value="{{ $team->id }}" @selected($belongsTo === $team->id)>{{ $team->name }}</option>
                         @endforeach
                     </select>
                     @error('team_id')<p class="error" id="error-team-id">{{ $message }}</p>@enderror

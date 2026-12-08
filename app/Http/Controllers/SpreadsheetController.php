@@ -8,6 +8,7 @@ use App\Models\SheetProtection;
 use App\Models\SheetTab;
 use App\Models\Spreadsheet;
 use App\Models\SpreadsheetInvitation;
+use App\Models\Team;
 use App\Services\ExportTooLargeException;
 use App\Services\IdeaStarts;
 use App\Services\Integrations\FilesLibrary;
@@ -105,7 +106,24 @@ class SpreadsheetController extends Controller
 
         $ours = Spreadsheet::where('is_template', true)->whereIn('team_id', auth()->user()->allTeams()->pluck('id'))->with('team:id,name')->orderBy('name')->limit(self::TEAM_TEMPLATES_LISTED)->get(['id', 'name', 'team_id']);
 
-        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'ideaSaid' => session('idea_said')]);
+        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn()]);
+    }
+
+    /**
+     * Where "Belongs to" starts on the new spreadsheet page: the company the person is working in when they may add
+     * sheets to it, so company figures are not saved privately unless they choose that. Someone in their own space,
+     * or who may only read in the company, starts on "You". After a form error the choice they made is kept.
+     */
+    private function startsIn(): ?int
+    {
+        if (session()->hasOldInput()) {
+            return is_numeric(old('team_id')) ? (int) old('team_id') : null;
+        }
+
+        $user = auth()->user();
+        $team = $user->currentTeam;
+
+        return $team instanceof Team && ! $team->personal_team && $user->can('createSpreadsheet', $team) ? $team->id : null;
     }
 
     /**

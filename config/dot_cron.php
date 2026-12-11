@@ -21,5 +21,7 @@ return [
         'integrations-deliver',
         // EA-2: keeps the notification centre bounded.
         'notices-prune',
+        // Digital office, O5: tells each company's InfoDot office which workbooks wait for approval (it notifies the people there).
+        'report-activity',
     ],
 ];

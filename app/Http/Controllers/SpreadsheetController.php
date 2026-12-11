@@ -98,15 +98,20 @@ class SpreadsheetController extends Controller
     }
 
     /**
-     * Show the form for creating a new spreadsheet
+     * Show the form for creating a new spreadsheet.
+     *
+     * An InfoDot process step links to /spreadsheets/create?template=<key>: the blueprint it names is offered first, and
+     * nothing is made until the person presses it (the page's own "Belongs to" goes with it). An unknown key is ignored.
      */
-    public function create(TemplateCatalogue $templates)
+    public function create(Request $request, TemplateCatalogue $templates)
     {
         $closest = array_filter(array_map(fn (string $key) => $templates->find($key), (array) session('idea_keys', [])));
+        $key = $request->query('template');
+        $suggested = is_string($key) && $key !== '' ? $templates->find($key) : null;
 
         $ours = Spreadsheet::where('is_template', true)->whereIn('team_id', auth()->user()->allTeams()->pluck('id'))->with('team:id,name')->orderBy('name')->limit(self::TEAM_TEMPLATES_LISTED)->get(['id', 'name', 'team_id']);
 
-        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn()]);
+        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn()]);
     }
 
     /**

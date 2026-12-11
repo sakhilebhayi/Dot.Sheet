@@ -25,6 +25,21 @@
             <a class="button quiet" href="{{ route('dashboard') }}">Cancel</a>
         </div>
 
+        @if ($suggested)
+            <section class="starts" aria-labelledby="suggested-title">
+                <h2 id="suggested-title">Start from the suggested template</h2>
+                <p>The process step you came from suggests this one. It belongs to whoever is chosen above.</p>
+                <ul>
+                    <li>
+                        <button type="submit" name="template" value="{{ $suggested['key'] }}" formaction="{{ route('spreadsheets.from-template') }}" formnovalidate>
+                            <b>{{ $suggested['title'] }}</b>
+                            <span>{{ $suggested['summary'] }}</span>
+                        </button>
+                    </li>
+                </ul>
+            </section>
+        @endif
+
         <section class="starts" aria-labelledby="idea-title">
             <h2 id="idea-title">Start from an idea</h2>
             <p>Say what it is for, such as a weekly fuel log for six trucks.</p>

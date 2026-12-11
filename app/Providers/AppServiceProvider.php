@@ -9,6 +9,7 @@ use App\Models\Spreadsheet;
 use App\Policies\SpreadsheetPolicy;
 use App\Services\AccountNotices;
 use App\Services\Connect\SheetConnect;
+use App\Services\InfoDot\SheetWorkReceiver;
 use App\Services\Integrations\ForwardNoticesToNotify;
 use App\Support\EssentialCron;
 use App\Support\LockTolerant\DatabaseSessionHandler as LockTolerantSessionHandler;
@@ -16,6 +17,7 @@ use App\Support\LockTolerant\RateLimiter as LockTolerantRateLimiter;
 use Dot\Connect\Contracts\RecordsProvider;
 use Dot\Connect\Contracts\ReferenceOpener;
 use Dot\Connect\Contracts\SummaryProvider;
+use Dot\Connect\Contracts\WorkReceiver;
 use Dot\Connect\Events\ConnectEventReceived;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -42,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Actionable workflows W2: InfoDot process steps done here become workbooks (work contract 0.4.2).
+        $this->app->bind(WorkReceiver::class, SheetWorkReceiver::class);
         // EA-10 (P-11): a hit that cannot be counted because the database is busy no longer fails the request.
         // Extended, not rebound: the cache provider is deferred and would register its own limiter after this one.
         $this->app->extend(RateLimiter::class, fn ($limiter, $app) => new LockTolerantRateLimiter($app->make('cache')->driver($app['config']->get('cache.limiter'))));

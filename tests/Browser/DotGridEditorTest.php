@@ -4077,7 +4077,7 @@ class DotGridEditorTest extends DuskTestCase
         $this->browse(function (Browser $browser) use ($editor, $admin, $sheet) {
             $this->open($browser, $editor, $sheet);
             $this->runCommand($browser, 'Approval');
-            $browser->waitForTextIn('#approval-body', 'has not been through approval');
+            $browser->waitForTextIn('#approval-body', 'Mark it final when it is finished');
             $browser->type('#approval-note', 'For the board');
             $this->pressIn($browser, '#approval', 'Ask for approval');
             $browser->waitForTextIn('#note', 'Asked for approval.');
@@ -4112,6 +4112,30 @@ class DotGridEditorTest extends DuskTestCase
             $browser->assertDontSeeIn('#approval-body', 'Approve');
             $this->pressIn($browser, '#approval', 'Take it back');
             $browser->waitForTextIn('#approval-body', 'Taken back.');
+        });
+    }
+
+    public function test_a_workbook_is_marked_final_by_one_person_and_put_back_to_draft(): void
+    {
+        [$owner, $sheet] = $this->sheet();
+
+        $this->browse(function (Browser $browser) use ($owner, $sheet) {
+            $this->open($browser, $owner, $sheet);
+            $this->runCommand($browser, 'Mark as final');
+            $browser->waitForTextIn('#approval-body', 'Mark it final when it is finished');
+            $this->pressIn($browser, '#approval', 'Mark as final');
+            $browser->waitForTextIn('#note', 'Marked final.');
+            $browser->waitForTextIn('#approval-list', 'Marked final');
+
+            // Final seals nothing: the workbook can still be changed.
+            $browser->click('#approval-close');
+            $this->clickCell($browser, 2, 2);
+            $browser->driver->getKeyboard()->sendKeys(['z', WebDriverKeys::ENTER]);
+            $browser->waitUsing(5, 25, fn () => $this->cell($browser, 2, 2) === 'z');
+
+            $this->runCommand($browser, 'Mark as final');
+            $this->pressIn($browser, '#approval', 'Back to draft');
+            $browser->waitForTextIn('#note', 'Back to draft.');
         });
     }
 

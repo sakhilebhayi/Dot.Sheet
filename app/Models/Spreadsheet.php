@@ -34,6 +34,9 @@ class Spreadsheet extends Model
     {
         // Every spreadsheet needs at least one tab to open into -- mirrors
         // what a new file in Sheets/Excel looks like on creation.
+        // A workbook made for an InfoDot process step hands the step back when it is deleted.
+        static::deleting(fn (Spreadsheet $spreadsheet) => SheetInfoDotWork::reportFor($spreadsheet->id));
+
         static::created(function (Spreadsheet $spreadsheet) {
             $spreadsheet->sheetTabs()->create([
                 'name' => 'Sheet1',

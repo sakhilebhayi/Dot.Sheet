@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\SheetInfoDotWork;
 use App\Models\Spreadsheet;
 use App\Models\User;
 use App\Models\WorkbookApproval;
@@ -11,6 +12,10 @@ use App\Notifications\ApprovalNeeded;
  * Approval for a controlled workbook. Someone asks, and a keeper other than them decides. An approved
  * workbook is sealed for everyone, keepers included, until a keeper reopens it, so what was approved is
  * what stays. Every step stays on the record.
+ *
+ * Marking a workbook final is the light version (actionable workflows W2): anyone who can edit says it is finished,
+ * nobody else decides and nothing is sealed. A workbook made for an InfoDot process step ticks that step when it is
+ * marked final or approved, and opens it again when it goes back to draft or is reopened.
  */
 class WorkbookApprovals
 {
@@ -72,6 +77,10 @@ class WorkbookApprovals
             $this->keepWhatWasApproved($spreadsheet, $user);
         }
 
+        if ($approve) {
+            SheetInfoDotWork::reportFor($spreadsheet->id);
+        }
+
         app(AccountNotices::class)->approvalDecided($spreadsheet, $user, $latest->requested_by, $approve, $this->clean($note));
     }
 
@@ -103,6 +112,42 @@ class WorkbookApprovals
         }
 
         WorkbookApproval::create(['spreadsheet_id' => $spreadsheet->id, 'decided_by' => $user->id, 'state' => WorkbookApproval::REOPENED, 'note' => $this->clean($note)]);
+        SheetInfoDotWork::reportFor($spreadsheet->id);
+    }
+
+    /**
+     * Say the workbook is finished. Not while it waits for a decision or is approved: those already say where it stands.
+     *
+     * @throws ApprovalRefused
+     */
+    public function markFinal(Spreadsheet $spreadsheet, User $user, ?string $note): void
+    {
+        $state = $this->latest($spreadsheet->id)?->state;
+        if ($state === WorkbookApproval::FINAL) {
+            throw new ApprovalRefused('This workbook is already marked final.');
+        }
+        if ($state === WorkbookApproval::WAITING) {
+            throw new ApprovalRefused('This workbook is waiting for approval. Take the request back first.');
+        }
+        if ($state === WorkbookApproval::APPROVED) {
+            throw new ApprovalRefused('This workbook is already approved.');
+        }
+
+        WorkbookApproval::create(['spreadsheet_id' => $spreadsheet->id, 'decided_by' => $user->id, 'state' => WorkbookApproval::FINAL, 'note' => $this->clean($note)]);
+        SheetInfoDotWork::reportFor($spreadsheet->id);
+    }
+
+    /**
+     * @throws ApprovalRefused
+     */
+    public function markDraft(Spreadsheet $spreadsheet, User $user, ?string $note): void
+    {
+        if ($this->latest($spreadsheet->id)?->state !== WorkbookApproval::FINAL) {
+            throw new ApprovalRefused('This workbook is not marked final.');
+        }
+
+        WorkbookApproval::create(['spreadsheet_id' => $spreadsheet->id, 'decided_by' => $user->id, 'state' => WorkbookApproval::DRAFT, 'note' => $this->clean($note)]);
+        SheetInfoDotWork::reportFor($spreadsheet->id);
     }
 
     /**

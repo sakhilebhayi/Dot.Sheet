@@ -3128,6 +3128,7 @@ function choices(query) {
         { label: 'Version history', hint: 'Saved copies of this sheet', run: () => copies.toggle(true) },
         ...(canEditWorkbook ? [{ label: 'Save to Dot.Files', hint: 'As an Excel workbook, a new version each time', run: saveToFiles }] : []),
         { label: 'Approval', hint: 'Ask for this workbook to be approved, or decide', run: () => approval.toggle(true) },
+        { label: 'Mark as final', hint: 'Say this workbook is finished, or put it back to draft', run: () => approval.toggle(true) },
         { label: 'Protected cells', hint: 'What only the owner and admins can change', run: () => protectionPanel.toggle(true) },
         { label: 'Duplicate this workbook', hint: 'A private copy of your own', run: duplicateWorkbook },
         { label: 'Named ranges', hint: 'Names for cells, to use in formulas', run: () => names.toggle(true) },

@@ -123,6 +123,8 @@ Route::middleware([
         Route::post('decide', [GridApprovalController::class, 'decide'])->name('decide');
         Route::post('reopen', [GridApprovalController::class, 'reopen'])->name('reopen');
         Route::post('withdraw', [GridApprovalController::class, 'withdraw'])->name('withdraw');
+        Route::post('final', [GridApprovalController::class, 'final'])->name('final');
+        Route::post('draft', [GridApprovalController::class, 'draft'])->name('draft');
     });
     Route::prefix('spreadsheets/{spreadsheet}/macros')->name('grid.macros.')->middleware(['throttle:120,1', RefuseSealedWorkbook::class])->group(function () {
         Route::get('/', [GridMacroController::class, 'index'])->name('index');

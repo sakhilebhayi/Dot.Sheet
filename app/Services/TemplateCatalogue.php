@@ -5,22 +5,41 @@ namespace App\Services;
 /**
  * The workbook templates: blueprints in resources/templates, one file each, grouped for the page. See
  * WorkbookBuilder for what a blueprint holds.
+ *
+ * Every blueprint carries the template standard (T1) under `standard`: version, status, owner, when it was reviewed
+ * and when it is due again, its jurisdiction, QA status, the InfoDot processes and journey stages it serves, an optional
+ * notice shown with it, and whether it holds sample data (never). Only published blueprints are offered or built:
+ * find(), published() and grouped() leave the others out, and all() is for checking them.
  */
 class TemplateCatalogue
 {
     public const GROUPS = ['Business', 'People', 'Projects', 'Operations', 'Mining', 'Personal'];
 
+    public const PUBLISHED = 'published';
+
+    /** What the standard holds, in order. */
+    public const STANDARD = ['version', 'status', 'owner', 'reviewed_on', 'review_due_on', 'jurisdiction', 'qa_status', 'processes', 'stages', 'notice', 'sample_data'];
+
+    public const JURISDICTIONS = ['ZA' => 'South Africa', 'any' => 'Any country'];
+
+    public const STAGES = ['start', 'manage', 'grow'];
+
     /** @var array<string, array<string, mixed>>|null */
     private ?array $all = null;
 
+    /** @param  string|null  $directory  where the blueprints are; resources/templates unless a test says otherwise */
+    public function __construct(private ?string $directory = null) {}
+
     /**
+     * Every blueprint, published or not.
+     *
      * @return array<string, array<string, mixed>> by key
      */
     public function all(): array
     {
         if ($this->all === null) {
             $this->all = [];
-            foreach (glob(resource_path('templates/*.php')) ?: [] as $file) {
+            foreach (glob(($this->directory ?? resource_path('templates')).'/*.php') ?: [] as $file) {
                 $template = require $file;
                 $this->all[$template['key']] = $template;
             }
@@ -31,11 +50,23 @@ class TemplateCatalogue
     }
 
     /**
+     * The blueprints that may be offered and built.
+     *
+     * @return array<string, array<string, mixed>> by key
+     */
+    public function published(): array
+    {
+        return array_filter($this->all(), fn (array $template) => ($template['standard']['status'] ?? null) === self::PUBLISHED);
+    }
+
+    /**
+     * A published blueprint by its key.
+     *
      * @return array<string, mixed>|null
      */
     public function find(string $key): ?array
     {
-        return $this->all()[$key] ?? null;
+        return $this->published()[$key] ?? null;
     }
 
     /**
@@ -44,7 +75,7 @@ class TemplateCatalogue
     public function grouped(): array
     {
         $groups = array_fill_keys(self::GROUPS, []);
-        foreach ($this->all() as $template) {
+        foreach ($this->published() as $template) {
             $groups[$template['group']][] = $template;
         }
 

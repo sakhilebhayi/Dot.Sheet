@@ -25,7 +25,7 @@ class CellWriter
     public function __construct(private Recalculator $recalculator) {}
 
     /**
-     * @param  list<array{row: int, col: int, value: string, x?: array<string, mixed>|null}>  $edits  x replaces the cell's formatting; left out, it stays
+     * @param  list<array{row: int, col: int, value: string, x?: array<string, mixed>|null, text?: bool}>  $edits  x replaces the cell's formatting; left out, it stays. text keeps the value as written, even one starting with "="
      * @return array{refused: list<array{row: int, col: int, message: string}>, recalculated: list<string>, undo: list<array{row: int, col: int, value: string, x: array<string, mixed>|null}>, stale: bool}
      */
     public function write(int $spreadsheetId, int $sheetTabId, array $edits, int $userId): array
@@ -148,7 +148,7 @@ class CellWriter
     }
 
     /**
-     * @param  array{row: int, col: int, value: string, x?: array<string, mixed>|null}  $edit
+     * @param  array{row: int, col: int, value: string, x?: array<string, mixed>|null, text?: bool}  $edit
      */
     private function writeOne(int $spreadsheetId, int $sheetTabId, ?Cell $cell, array $edit, int $userId): void
     {
@@ -167,7 +167,7 @@ class CellWriter
         }
 
         $before = $cell === null ? null : ($cell->formula ?? $cell->raw_value);
-        $isFormula = str_starts_with($value, '=') && strlen($value) > 1;
+        $isFormula = ($edit['text'] ?? false) !== true && str_starts_with($value, '=') && strlen($value) > 1;
         $attributes = [
             'raw_value' => $isFormula ? '' : $value,
             'computed_value' => null,

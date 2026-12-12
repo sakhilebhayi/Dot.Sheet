@@ -6,6 +6,19 @@ return [
     'group' => 'Operations',
     'summary' => 'Recurring jobs by asset. The next date and status work themselves out.',
     'words' => ['maintenance', 'service', 'servicing', 'asset', 'assets', 'schedule', 'inspection', 'equipment'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'any',
+        'qa_status' => 'tested',
+        'processes' => ['maintaining-equipment-and-vehicles'],
+        'stages' => ['manage'],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Schedule',

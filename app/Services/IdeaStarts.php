@@ -24,7 +24,7 @@ class IdeaStarts
         $words = array_diff(array_unique($found[0]), self::FILLER);
 
         $scored = [];
-        foreach ($this->templates->all() as $key => $template) {
+        foreach ($this->templates->published() as $key => $template) {
             preg_match_all('/[a-z]+/', mb_strtolower($template['title']), $title);
             $score = count(array_intersect($words, $template['words'])) * 2 + count(array_intersect($words, $title[0]));
             if ($score > 0) {

@@ -11,6 +11,7 @@ use App\Models\SpreadsheetInvitation;
 use App\Models\Team;
 use App\Services\ExportTooLargeException;
 use App\Services\IdeaStarts;
+use App\Services\InfoDot\CompanyCard;
 use App\Services\Integrations\FilesLibrary;
 use App\Services\ProtectionRefused;
 use App\Services\SheetImports;
@@ -103,7 +104,7 @@ class SpreadsheetController extends Controller
      * An InfoDot process step links to /spreadsheets/create?template=<key>: the blueprint it names is offered first, and
      * nothing is made until the person presses it (the page's own "Belongs to" goes with it). An unknown key is ignored.
      */
-    public function create(Request $request, TemplateCatalogue $templates)
+    public function create(Request $request, TemplateCatalogue $templates, CompanyCard $cards)
     {
         $closest = array_filter(array_map(fn (string $key) => $templates->find($key), (array) session('idea_keys', [])));
         $key = $request->query('template');
@@ -111,7 +112,30 @@ class SpreadsheetController extends Controller
 
         $ours = Spreadsheet::where('is_template', true)->whereIn('team_id', auth()->user()->allTeams()->pluck('id'))->with('team:id,name')->orderBy('name')->limit(self::TEAM_TEMPLATES_LISTED)->get(['id', 'name', 'team_id']);
 
-        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn()]);
+        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn(), 'cards' => $this->cards($cards)]);
+    }
+
+    /**
+     * The company card for each business the person may add workbooks to, so the page shows the details a template
+     * would be filled with before anything is made (W3). A business InfoDot cannot be asked about has no card.
+     *
+     * @return array<int, array<string, string|null>> by team id
+     */
+    private function cards(CompanyCard $cards): array
+    {
+        $user = auth()->user();
+        $found = [];
+
+        foreach ($user->allTeams() as $team) {
+            if ($team instanceof Team && ! $team->personal_team && $user->can('createSpreadsheet', $team)) {
+                $card = $cards->for($user, $team);
+                if ($card !== null) {
+                    $found[$team->id] = $card;
+                }
+            }
+        }
+
+        return $found;
     }
 
     /**
@@ -133,20 +157,36 @@ class SpreadsheetController extends Controller
 
     /**
      * Start from a template: a real workbook with its formulas in place and no figures in it.
+     *
+     * With "Fill in my business details from InfoDot" ticked, the template's company details come from the card of the
+     * business it is made in, read again here, and only when it is still the card the page showed (the fingerprint
+     * posted for that business). Anything else, and anything InfoDot does not hold, stays a readable placeholder.
      */
-    public function fromTemplate(Request $request, TemplateCatalogue $templates, WorkbookBuilder $builder)
+    public function fromTemplate(Request $request, TemplateCatalogue $templates, WorkbookBuilder $builder, CompanyCard $cards)
     {
         $validated = $request->validate([
-            'template' => ['required', 'string', Rule::in(array_keys($templates->all()))],
+            'template' => ['required', 'string', Rule::in(array_keys($templates->published()))],
             'name' => 'nullable|string|max:255',
             'team_id' => 'nullable|integer|exists:teams,id',
+            'fill_from_infodot' => 'nullable|boolean',
+            'seen' => 'nullable|array',
+            'seen.*' => 'nullable|string|max:64',
         ]);
 
         $template = $templates->find($validated['template']);
         $teamId = $this->teamToAddTo($validated['team_id'] ?? null);
         $name = trim((string) ($validated['name'] ?? '')) ?: $template['title'];
+        $card = null;
 
-        return redirect()->route('spreadsheets.show', $builder->build($template, $name, $request->user(), $teamId));
+        if ($teamId !== null && $request->boolean('fill_from_infodot')) {
+            $card = $cards->for($request->user(), Team::findOrFail($teamId));
+            $seen = $validated['seen'][$teamId] ?? null;
+            if ($card !== null && (! is_string($seen) || ! hash_equals(CompanyCard::fingerprint($card), $seen))) {
+                $card = null;
+            }
+        }
+
+        return redirect()->route('spreadsheets.show', $builder->build($template, $name, $request->user(), $teamId, $card));
     }
 
     /**

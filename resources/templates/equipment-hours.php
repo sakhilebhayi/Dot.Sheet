@@ -22,6 +22,19 @@ return [
     'group' => 'Mining',
     'summary' => 'Hours by machine and shift, with availability and utilisation worked out.',
     'words' => ['mining', 'mine', 'equipment', 'operating', 'hours', 'machine', 'machines', 'fleet', 'availability', 'utilisation', 'plant'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'any',
+        'qa_status' => 'tested',
+        'processes' => [],
+        'stages' => [],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Hours',

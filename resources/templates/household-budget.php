@@ -44,6 +44,19 @@ return [
     'group' => 'Personal',
     'summary' => 'A month of money in and out, planned against actual.',
     'words' => ['household', 'personal', 'family', 'home', 'budget', 'monthly', 'savings'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => [],
+        'stages' => [],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Budget',

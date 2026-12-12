@@ -18,6 +18,41 @@
                     @error('team_id')<p class="error" id="error-team-id">{{ $message }}</p>@enderror
                 </div>
             </div>
+            @if ($cards !== [])
+                <div class="company-card" data-company-card @if ($belongsTo === null || ! isset($cards[$belongsTo])) hidden @endif>
+                    <span>Business details</span>
+                    <div>
+                        <label class="tick">
+                            <input type="checkbox" name="fill_from_infodot" value="1" aria-describedby="company-card-note" @checked(! session()->hasOldInput() || old('fill_from_infodot'))>
+                            Fill in my business details from InfoDot
+                        </label>
+                        @foreach ($cards as $teamId => $card)
+                            <input type="hidden" name="seen[{{ $teamId }}]" value="{{ \App\Services\InfoDot\CompanyCard::fingerprint($card) }}">
+                            <dl data-card-for="{{ $teamId }}" @if ($belongsTo !== $teamId) hidden @endif>
+                                @foreach (\App\Services\InfoDot\CompanyCard::LABELS as $field => $label)
+                                    @if (filled($card[$field] ?? null))
+                                        <div><dt>{{ $label }}</dt><dd>{{ $card[$field] }}</dd></div>
+                                    @endif
+                                @endforeach
+                            </dl>
+                        @endforeach
+                        <p id="company-card-note">Templates put these in the places left for them. Anything missing shows as a placeholder, such as [VAT number].</p>
+                    </div>
+                </div>
+                <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">
+                    (() => {
+                        const team = document.getElementById('team_id');
+                        const card = document.querySelector('[data-company-card]');
+                        const show = () => {
+                            const lists = card.querySelectorAll('[data-card-for]');
+                            let found = false;
+                            lists.forEach((list) => { list.hidden = list.dataset.cardFor !== team.value; found ||= ! list.hidden; });
+                            card.hidden = ! found;
+                        };
+                        team.addEventListener('change', show);
+                    })();
+                </script>
+            @endif
         </div>
 
         <div class="deeds">
@@ -30,12 +65,7 @@
                 <h2 id="suggested-title">Start from the suggested template</h2>
                 <p>The process step you came from suggests this one. It belongs to whoever is chosen above.</p>
                 <ul>
-                    <li>
-                        <button type="submit" name="template" value="{{ $suggested['key'] }}" formaction="{{ route('spreadsheets.from-template') }}" formnovalidate>
-                            <b>{{ $suggested['title'] }}</b>
-                            <span>{{ $suggested['summary'] }}</span>
-                        </button>
-                    </li>
+                    <x-template-start :template="$suggested" />
                 </ul>
             </section>
         @endif
@@ -56,12 +86,7 @@
                 @endif
                 <ul>
                     @foreach ($closest as $template)
-                        <li>
-                            <button type="submit" name="template" value="{{ $template['key'] }}" formaction="{{ route('spreadsheets.from-template') }}" formnovalidate>
-                                <b>{{ $template['title'] }}</b>
-                                <span>{{ $template['summary'] }}</span>
-                            </button>
-                        </li>
+                        <x-template-start :template="$template" />
                     @endforeach
                 </ul>
             @endif
@@ -102,13 +127,7 @@
                 <h3>{{ $group }}</h3>
                 <ul>
                     @foreach ($templates as $template)
-                        <li>
-                            <button type="submit" name="template" value="{{ $template['key'] }}" formaction="{{ route('spreadsheets.from-template') }}" formnovalidate>
-                                <b>{{ $template['title'] }}</b>
-                                <span>{{ $template['summary'] }}</span>
-                                <small>{{ collect($template['sheets'])->pluck('name')->implode(', ') }}</small>
-                            </button>
-                        </li>
+                        <x-template-start :template="$template" sheets />
                     @endforeach
                 </ul>
             @endforeach

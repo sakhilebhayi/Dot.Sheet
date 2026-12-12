@@ -31,6 +31,9 @@ use Illuminate\Support\Str;
  * is given to (or, with nobody named, the person who started the run). Both must be allowed to add workbooks in that
  * business here; InfoDot shows a refusal on the step.
  *
+ * A blueprint's company details stay readable placeholders such as [Company name]: nobody sees the company card on this
+ * path, and a workbook is filled from it only after the person has seen it (W3), on the new spreadsheet page.
+ *
  * The step is finished when someone marks the workbook final or a keeper approves it (both recorded in
  * workbook_approvals), started once a cell is edited after the workbook was made, and cancelled when it is deleted.
  * Opening it is never enough.

@@ -6,6 +6,19 @@ return [
     'group' => 'Operations',
     'summary' => 'What you hold, what it is worth, and what to reorder.',
     'words' => ['stock', 'inventory', 'warehouse', 'reorder', 'items', 'parts', 'stores'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => [],
+        'stages' => [],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Stock',

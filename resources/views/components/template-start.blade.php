@@ -1,0 +1,12 @@
+@props(['template', 'sheets' => false])
+@php($standard = $template['standard'] ?? [])
+<li>
+    <button type="submit" name="template" value="{{ $template['key'] }}" formaction="{{ route('spreadsheets.from-template') }}" formnovalidate>
+        <b>{{ $template['title'] }}</b>
+        <span>{{ $template['summary'] }}</span>
+        @if (filled($standard['notice'] ?? null))
+            <span class="start-notice">{{ $standard['notice'] }}</span>
+        @endif
+        <small>{{ collect([\App\Services\TemplateCatalogue::JURISDICTIONS[$standard['jurisdiction'] ?? ''] ?? null, $sheets ? collect($template['sheets'])->pluck('name')->implode(', ') : null])->filter()->implode(' · ') }}</small>
+    </button>
+</li>

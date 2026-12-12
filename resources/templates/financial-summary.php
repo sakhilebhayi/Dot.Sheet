@@ -6,6 +6,19 @@ return [
     'group' => 'Business',
     'summary' => 'Income, costs, profit and margins for twelve months and the year.',
     'words' => ['financial', 'finance', 'income', 'profit', 'loss', 'statement', 'management', 'accounts', 'monthly', 'summary'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => [],
+        'stages' => [],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Summary',

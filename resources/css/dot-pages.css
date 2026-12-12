@@ -64,6 +64,20 @@
 .form input:focus, .form select:focus { border-bottom-color: var(--thread); }
 .error { margin: 2px 0 6px; color: var(--ink); font-weight: 600; }
 
+/* The company card on the new spreadsheet page: what a template is filled with, shown before anything is made. */
+.rows > .company-card { align-items: start; padding-block: 12px; }
+.rows > .company-card[hidden] { display: none; }
+.company-card > span { color: var(--soft); line-height: 34px; }
+.company-card .tick { display: flex; align-items: center; gap: 10px; min-height: 34px; color: var(--ink); cursor: pointer; }
+.company-card .tick input { width: 18px; height: 18px; min-height: 0; margin: 0; flex: none; }
+.company-card .tick input:focus-visible { outline: 2px solid var(--thread); outline-offset: 2px; }
+.company-card dl { display: grid; margin: 4px 0 0; max-width: calc(var(--label) + 420px); }
+.company-card dl > div { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 12px; padding-block: 4px; border-bottom: 1px dotted var(--dot); }
+.company-card dd { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.company-card p { margin: 8px 0 0; max-width: 62ch; color: var(--soft); font-size: 12px; font-weight: 500; }
+.company-card:has(.tick input:not(:checked)) dl { opacity: .45; }
+.starts .start-notice { color: var(--ink); font-size: 12px; font-weight: 500; }
+
 /* Settings: each part has its title in the first column and its rows in the second. */
 .parts { background: var(--sheet); }
 .part { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); gap: 8px 32px; padding: 20px; border-bottom: 1px dotted var(--dot); }
@@ -222,6 +236,7 @@
 
 @media (max-width: 720px) {
     :root { --label: 112px; }
+    .company-card dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .pagetitle { padding: 12px; }
     .ledger-tools { padding: 8px 12px; }
     .ledger-tools .dsr-filter { width: 100%; }

@@ -19,7 +19,7 @@
                 </div>
             </div>
             @if ($cards !== [])
-                <div class="company-card" data-company-card @if (! isset($cards[$belongsTo])) hidden @endif>
+                <div class="company-card" data-company-card @if ($belongsTo === null || ! isset($cards[$belongsTo])) hidden @endif>
                     <span>Business details</span>
                     <div>
                         <label class="tick">

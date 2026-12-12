@@ -8,10 +8,13 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\InfoDot\CompanyCard;
 use App\Services\TemplateCatalogue;
+use App\Services\WorkbookWriter;
 use Dot\Connect\Exceptions\ConnectUnavailable;
 use Dot\Connect\Hub\PersonContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 /**
@@ -206,6 +209,31 @@ class CompanyCardTest extends TestCase
             $this->assertNotSame('1', (string) $cell->computed_value);
         }
         $this->assertSame(0, Cell::where('spreadsheet_id', $spreadsheet->id)->where('formula', 'like', '%HYPERLINK%')->count());
+    }
+
+    public function test_profile_values_that_look_like_formulas_stay_text_when_the_workbook_leaves(): void
+    {
+        $this->companies[self::ACME]['profile'] = [...$this->companies[self::ACME]['profile'],
+            'trading_name' => '=HYPERLINK("http://evil.test","Click")', 'registration_number' => '+27 SUM(1,2)', 'vat_number' => '-2+3', 'location' => '@SUM(A1:A2)'];
+        $spreadsheet = $this->start('procurement-tracker', $this->acme);
+
+        $path = app(WorkbookWriter::class)->write($spreadsheet->fresh(), 'xlsx');
+        rename($path, "{$path}.xlsx");
+        try {
+            $summary = IOFactory::createReader('Xlsx')->load("{$path}.xlsx")->getSheetByName('Summary');
+            foreach (['A1' => '=HYPERLINK("http://evil.test","Click")', 'B5' => '+27 SUM(1,2)', 'B6' => '-2+3', 'B7' => '@SUM(A1:A2)'] as $reference => $value) {
+                $this->assertSame(DataType::TYPE_STRING, $summary->getCell($reference)->getDataType(), $reference);
+                $this->assertSame($value, $summary->getCell($reference)->getValue());
+            }
+        } finally {
+            @unlink("{$path}.xlsx");
+        }
+
+        $tab = $spreadsheet->sheetTabs()->where('name', 'Summary')->sole();
+        $csv = (string) $this->get(route('spreadsheets.export.tsv', $spreadsheet).'?sheet_tab_id='.$tab->id)->assertOk()->getContent();
+        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertStringContainsString("'@SUM(A1:A2)", $csv);
+        $this->assertStringContainsString("'+27 SUM(1,2)", $csv);
     }
 
     public function test_nothing_is_filled_when_infodot_cannot_be_reached(): void

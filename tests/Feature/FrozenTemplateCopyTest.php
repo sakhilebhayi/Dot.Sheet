@@ -9,6 +9,7 @@ use App\Models\Spreadsheet;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\CellWriter;
+use App\Services\Integrations\AnalyticsSnapshot;
 use App\Services\TemplateCopies;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -129,6 +130,30 @@ class FrozenTemplateCopyTest extends TestCase
         $this->actingAs($this->owner)->get("/spreadsheets/{$copy->id}")->assertNotFound();
         $this->actingAs($this->owner)->getJson('/search?q=Weekly')->assertOk()->assertJsonCount(1, 'spreadsheets');
         $this->assertSame($dashboardBefore, substr_count($this->actingAs($this->owner)->get('/dashboard')->getContent(), 'Weekly fuel'));
+        $this->actingAs($this->owner)->getJson('/search?q=Sheet1')->assertOk()->assertJsonCount(1, 'tabs');
+        $this->assertSame(1, app(AnalyticsSnapshot::class)->metrics($this->team)['workbooks']);
+    }
+
+    public function test_the_migration_takes_a_copy_of_each_template_already_offered_and_skips_one_too_large(): void
+    {
+        $migration = require database_path('migrations/2026_12_17_000002_keep_a_frozen_copy_of_each_team_template.php');
+        $migration->down();
+
+        $this->workbook->update(['is_template' => true]);
+        $large = Spreadsheet::create(['uuid' => (string) Str::uuid(), 'owner_id' => $this->owner->id, 'team_id' => $this->team->id, 'name' => 'Big book', 'is_template' => true]);
+        foreach (['A1', 'A2'] as $i => $where) {
+            app(CellWriter::class)->write($large->id, $this->tab($large)->id, [['row' => $i, 'col' => 0, 'value' => $where]], $this->owner->id);
+        }
+        config(['sheet.duplicate_max_cells' => 1]);
+
+        $migration->up();
+
+        $copy = app(TemplateCopies::class)->of($this->workbook);
+        $this->assertNotNull($copy);
+        $this->assertSame(['Truck'], $this->valuesIn($copy));
+        $this->assertSame($this->owner->id, $copy->owner_id);
+        $this->assertNull(app(TemplateCopies::class)->of($large), 'too large: logged and left, the rest carry on');
+        $this->assertSame(1, DB::table('spreadsheets')->whereNotNull('frozen_from_id')->count());
     }
 
     public function test_the_panel_says_when_the_copy_was_saved(): void

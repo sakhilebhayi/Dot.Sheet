@@ -7,6 +7,7 @@ use App\Models\Spreadsheet;
 use App\Services\DashboardBuilder;
 use App\Services\DashboardRefused;
 use App\Services\DuplicateRefused;
+use App\Services\TemplateCopies;
 use App\Services\TemplateUses;
 use App\Services\WorkbookDuplicates;
 use App\Services\WorkbookSheets;
@@ -23,7 +24,7 @@ class GridDuplicateController extends Controller
 {
     use AuthorizesRequests;
 
-    public function __construct(private WorkbookDuplicates $duplicates, private WorkbookSheets $sheets) {}
+    public function __construct(private WorkbookDuplicates $duplicates, private WorkbookSheets $sheets, private TemplateCopies $copies) {}
 
     public function sheet(Spreadsheet $spreadsheet, SheetTab $sheetTab): JsonResponse
     {
@@ -86,7 +87,8 @@ class GridDuplicateController extends Controller
 
         try {
             $copy = $this->making(function () use ($source, $request, $input) {
-                $copy = $this->duplicates->workbook($source, $request->user());
+                // T5: from the template's frozen copy, never the workbook people keep working in.
+                $copy = $this->duplicates->workbook($this->copies->toStartFrom($source), $request->user());
                 $copy->update(['name' => trim((string) ($input['name'] ?? '')) ?: $source->name]);
 
                 return $copy;

@@ -294,6 +294,10 @@ export class Server {
         return json(`${this.shares}/template`, { method: 'POST', body: JSON.stringify({ on }) });
     }
 
+    updateShareTemplate() {
+        return json(`${this.shares}/template/update`, { method: 'POST' });
+    }
+
     saveToFiles() {
         return json(this.filedAt, { method: 'POST' });
     }

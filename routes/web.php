@@ -150,6 +150,7 @@ Route::middleware([
         Route::post('link/new', [GridShareController::class, 'newLink'])->name('link.new');
         Route::post('place', [GridShareController::class, 'place'])->name('place');
         Route::post('template', [GridShareController::class, 'template'])->name('template');
+        Route::post('template/update', [GridShareController::class, 'updateTemplate'])->name('template.update');
     });
     Route::prefix('spreadsheets/{spreadsheet}/tabs/{sheetTab}')->name('grid.')->middleware(['throttle:1200,1', RefuseProtectedSheet::class])->group(function () {
         Route::get('sheet', [GridController::class, 'sheet'])->name('sheet');

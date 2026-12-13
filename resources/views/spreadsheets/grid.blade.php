@@ -531,7 +531,11 @@
                 <h3>Where it lives</h3>
                 <p class="dock-note" id="share-place-said"></p>
                 <select id="share-place" aria-label="Who it belongs to" hidden></select>
-                <label class="tick" id="share-template-row" hidden><input type="checkbox" id="share-template">Offer it to the team as a template. Everyone in the team can start a new workbook from what is in it.</label>
+                <label class="tick" id="share-template-row" hidden><input type="checkbox" id="share-template">Offer it to the team as a template. A copy of it as it is now is saved, and everyone in the team can start a new workbook from that copy.</label>
+                <div id="share-template-copy" hidden>
+                    <p class="dock-note" id="share-template-said"></p>
+                    <div class="deeds"><button type="button" id="share-template-update">Update the template</button></div>
+                </div>
 
                 <h3>Link for anyone</h3>
                 <label class="tick"><input type="checkbox" id="share-link-on">Anyone with the link can read the first sheet, without signing in</label>

@@ -73,15 +73,44 @@ class WorkbookDuplicates
         ]);
         // Quietly: a new workbook starts with an empty sheet, and this one has its own.
         $copy->saveQuietly();
+        $this->copySheets($source, $copy);
 
+        return $copy;
+    }
+
+    /**
+     * Call inside the write transaction. The frozen copy a team template's new workbooks start from (T5): every sheet,
+     * name and setting as the workbook holds them now, in the same team, owned by the team's owner so it stays while
+     * people come and go. It is hidden everywhere (Spreadsheet::ORIGINALS) and never opened or edited.
+     *
+     * @throws DuplicateRefused
+     */
+    public function frozen(Spreadsheet $source): Spreadsheet
+    {
+        $this->guard(DB::table('cells')->where('spreadsheet_id', $source->id)->count(), 'This workbook');
+
+        $copy = new Spreadsheet([
+            'uuid' => (string) Str::uuid(),
+            'owner_id' => $source->team !== null ? $source->team->user_id : $source->owner_id,
+            'team_id' => $source->team_id,
+            'name' => (string) $source->name,
+            'settings' => is_array($source->settings) ? $source->settings : [],
+        ]);
+        $copy->forceFill(['frozen_from_id' => $source->id]);
+        $copy->saveQuietly();
+        $this->copySheets($source, $copy);
+
+        return $copy;
+    }
+
+    private function copySheets(Spreadsheet $source, Spreadsheet $copy): void
+    {
         foreach (SheetTab::where('spreadsheet_id', $source->id)->orderBy('sort_order')->orderBy('id')->get() as $tab) {
             $to = $this->copyTab($tab, $copy->id, (string) $tab->name, hidden: (bool) $tab->hidden);
             foreach (['chart_configs', 'pivot_tables', 'named_ranges'] as $table) {
                 $this->copyRows($table, $tab->id, $copy->id, $to->id);
             }
         }
-
-        return $copy;
     }
 
     private function guard(int $cells, string $what): void

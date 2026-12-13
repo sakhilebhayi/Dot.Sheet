@@ -42,15 +42,15 @@
 .make .title::placeholder { color: var(--soft); opacity: 1; }
 .make > .error { padding: 8px 20px 0; }
 .starts { padding: 32px 20px 40px; border-top: 1px dotted var(--dot); }
-.starts h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.starts h2 { scroll-margin-top: 72px; margin: 0 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 .starts > p { margin: 0 0 8px; color: var(--soft); }
 .starts h3 { margin: 24px 0 4px; color: var(--soft); font-size: 12px; font-weight: 500; }
 .starts ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 0 32px; margin: 0; padding: 0; list-style: none; }
 .starts li { border-bottom: 1px dotted var(--dot); }
-.starts button { display: grid; gap: 2px; width: 100%; padding: 12px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: translate .12s ease; }
-.starts button:hover { translate: 4px 0; }
-.starts button:hover b { color: var(--thread); }
-.starts button:focus-visible { outline: 2px solid var(--thread); outline-offset: 2px; }
+.starts button:not(.button) { display: grid; gap: 2px; width: 100%; padding: 12px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: translate .12s ease; }
+.starts button:not(.button):hover { translate: 4px 0; }
+.starts button:not(.button):hover b { color: var(--thread); }
+.starts button:not(.button):focus-visible { outline: 2px solid var(--thread); outline-offset: 2px; }
 .starts b { font-weight: 600; }
 .starts span { color: var(--soft); }
 .starts small { color: var(--soft); font-size: 12px; }
@@ -77,6 +77,40 @@
 .company-card p { margin: 8px 0 0; max-width: 62ch; color: var(--soft); font-size: 12px; font-weight: 500; }
 .company-card:has(.tick input:not(:checked)) dl { opacity: .45; }
 .starts .start-notice { color: var(--ink); font-size: 12px; font-weight: 500; }
+
+/* T5: each template row carries a quiet Preview beside the row that starts it; the finder narrows the list. */
+.starts li { display: flex; align-items: center; gap: 12px; }
+.starts li[hidden], .starts ul[hidden], .starts h3[hidden] { display: none; }
+.starts li > button { flex: 1 1 auto; min-width: 0; }
+.start-peek { flex: none; padding: 6px 2px; color: var(--soft); font-size: 12px; text-decoration: underline; text-decoration-color: var(--dot); text-underline-offset: 3px; transition: color .15s, text-decoration-color .15s; }
+.start-peek:hover { color: var(--thread); text-decoration-color: currentColor; }
+.start-peek:focus-visible { outline: 2px solid var(--thread); outline-offset: 2px; }
+.start-find[hidden] { display: none; }
+.start-find input { flex-basis: 100%; }
+.start-find + .start-said:empty { display: none; }
+
+/* T5: the template preview. The blueprint laid out on the same dot-grid paper a workbook opens on. */
+.preview { background: var(--sheet); }
+.preview-head { padding: 20px 20px 8px; }
+.preview-head > p { margin: 0 0 6px; max-width: 70ch; }
+.preview-kicker { color: var(--soft); font-size: 12px; }
+.preview-summary { font-size: 16px; }
+.preview-head .start-notice { font-size: 12px; font-weight: 500; }
+.preview-meta, .preview-note { color: var(--soft); font-size: 12px; }
+.preview-head .deeds { padding: 10px 0 12px; }
+.preview-sheet { padding: 20px 20px 28px; border-top: 1px dotted var(--dot); }
+.preview-sheet h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.preview-sheet-note { margin: 0 0 10px; color: var(--soft); font-size: 12px; }
+.preview-grid { overflow-x: auto; border: 1px dotted var(--dot); background-image: radial-gradient(circle, var(--faint) 1.5px, transparent 2px); background-size: var(--col) 32px; }
+.preview-grid:focus-visible { outline: 2px solid var(--thread); outline-offset: 2px; }
+.preview-grid table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.preview-grid th { padding: 4px 8px; color: var(--soft); font-family: var(--mono); font-size: 12px; font-weight: 500; }
+.preview-grid thead th { text-align: left; }
+.preview-grid tbody th { text-align: right; }
+.preview-grid td { min-width: 96px; max-width: 220px; height: 32px; padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.preview-grid td.is-heading { font-weight: 600; }
+.preview-grid td.is-formula { color: var(--thread); font-family: var(--mono); font-size: 12px; }
+.preview-grid td.is-allowed { color: var(--soft); font-style: italic; }
 
 /* Settings: each part has its title in the first column and its rows in the second. */
 .parts { background: var(--sheet); }
@@ -244,6 +278,7 @@
     .plate { height: 240px; margin: 0 12px; }
     .key { margin-inline: 12px; }
     .deeds { padding: 10px 12px; }
+    .preview-head, .preview-sheet { padding-inline: 12px; }
     .thumb svg { width: 60px; }
 
     /* The list as cards: all of a sheet's facts stay, sorting stays (the headings become sort chips). */

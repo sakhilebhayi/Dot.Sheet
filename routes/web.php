@@ -29,6 +29,7 @@ use App\Http\Controllers\ReconfirmThroughInfoDotController;
 use App\Http\Controllers\SchedulerProbeController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SpreadsheetController;
+use App\Http\Controllers\TemplatePreviewController;
 use App\Http\Middleware\AuthenticateGuardian;
 use App\Http\Middleware\EnsureCompanyEntitled;
 use App\Http\Middleware\FollowBusinessContext;
@@ -97,6 +98,8 @@ Route::middleware([
     Route::get('/search', SearchController::class)->middleware('throttle:60,1')->name('search');
 
     // Spreadsheet routes
+    // T5: what a template makes, drawn from its blueprint; nothing is built.
+    Route::get('spreadsheets/templates/{key}', TemplatePreviewController::class)->where('key', '[a-z0-9]+(?:-[a-z0-9]+)*')->name('spreadsheets.template-preview');
     Route::post('spreadsheets/from-template', [SpreadsheetController::class, 'fromTemplate'])->middleware('throttle:20,1')->name('spreadsheets.from-template');
     Route::post('spreadsheets/from-idea', [SpreadsheetController::class, 'fromIdea'])->middleware('throttle:10,1')->name('spreadsheets.from-idea');
     Route::post('spreadsheets/from-file', [SpreadsheetController::class, 'fromFile'])->middleware('throttle:20,1')->name('spreadsheets.from-file');

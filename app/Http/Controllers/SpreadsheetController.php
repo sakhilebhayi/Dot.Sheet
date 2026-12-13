@@ -20,6 +20,7 @@ use App\Services\SheetPrint;
 use App\Services\SheetProtections;
 use App\Services\SpreadsheetImportExportService;
 use App\Services\TemplateCatalogue;
+use App\Services\TemplateUses;
 use App\Services\WorkbookApprovals;
 use App\Services\WorkbookBuilder;
 use App\Services\WorkbookFromFile;
@@ -104,7 +105,7 @@ class SpreadsheetController extends Controller
      * An InfoDot process step links to /spreadsheets/create?template=<key>: the blueprint it names is offered first, and
      * nothing is made until the person presses it (the page's own "Belongs to" goes with it). An unknown key is ignored.
      */
-    public function create(Request $request, TemplateCatalogue $templates, CompanyCard $cards)
+    public function create(Request $request, TemplateCatalogue $templates, CompanyCard $cards, TemplateUses $uses)
     {
         $closest = array_filter(array_map(fn (string $key) => $templates->find($key), (array) session('idea_keys', [])));
         $key = $request->query('template');
@@ -112,7 +113,7 @@ class SpreadsheetController extends Controller
 
         $ours = Spreadsheet::where('is_template', true)->whereIn('team_id', auth()->user()->allTeams()->pluck('id'))->with('team:id,name')->orderBy('name')->limit(self::TEAM_TEMPLATES_LISTED)->get(['id', 'name', 'team_id']);
 
-        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn(), 'cards' => $this->cards($cards)]);
+        return view('spreadsheets.create', ['recent' => $uses->recent($request->user()), 'ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn(), 'cards' => $this->cards($cards)]);
     }
 
     /**
@@ -162,7 +163,7 @@ class SpreadsheetController extends Controller
      * business it is made in, read again here, and only when it is still the card the page showed (the fingerprint
      * posted for that business). Anything else, and anything InfoDot does not hold, stays a readable placeholder.
      */
-    public function fromTemplate(Request $request, TemplateCatalogue $templates, WorkbookBuilder $builder, CompanyCard $cards)
+    public function fromTemplate(Request $request, TemplateCatalogue $templates, WorkbookBuilder $builder, CompanyCard $cards, TemplateUses $uses)
     {
         $validated = $request->validate([
             'template' => ['required', 'string', Rule::in(array_keys($templates->published()))],
@@ -186,7 +187,10 @@ class SpreadsheetController extends Controller
             }
         }
 
-        return redirect()->route('spreadsheets.show', $builder->build($template, $name, $request->user(), $teamId, $card));
+        $workbook = $builder->build($template, $name, $request->user(), $teamId, $card);
+        $uses->record($request->user(), TemplateUses::BLUEPRINT, $template['key']);
+
+        return redirect()->route('spreadsheets.show', $workbook);
     }
 
     /**

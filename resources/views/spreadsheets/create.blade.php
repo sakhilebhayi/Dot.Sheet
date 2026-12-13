@@ -70,6 +70,27 @@
             </section>
         @endif
 
+        @if ($recent !== [])
+            <section class="starts" aria-labelledby="recent-title">
+                <h2 id="recent-title">Recently used</h2>
+                <p>The templates you last started from. Each makes a new workbook; the template stays as it is.</p>
+                <ul>
+                    @foreach ($recent as $use)
+                        @if ($use['blueprint'])
+                            <x-template-start :template="$use['blueprint']" />
+                        @else
+                            <li>
+                                <button type="submit" name="source" value="{{ $use['workbook']->id }}" formaction="{{ route('spreadsheets.from-team-template') }}" formnovalidate>
+                                    <b>{{ $use['workbook']->name }}</b>
+                                    <span>{{ $use['workbook']->team?->name }}'s template</span>
+                                </button>
+                            </li>
+                        @endif
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
         <section class="starts" aria-labelledby="idea-title">
             <h2 id="idea-title">Start from an idea</h2>
             <p>Say what it is for, such as a weekly fuel log for six trucks.</p>
@@ -123,9 +144,14 @@
         <section class="starts" aria-labelledby="starts-title">
             <h2 id="starts-title">Or start from a template</h2>
             <p>Working formulas, allowed values and summaries, ready for your figures. Nothing in them is made up.</p>
+            <div class="start-line start-find" data-template-find hidden>
+                <label class="sr" for="template-find">Find a template</label>
+                <input id="template-find" type="search" maxlength="80" autocomplete="off" placeholder="Find a template, such as stock or leave" aria-describedby="template-find-said">
+            </div>
+            <p class="start-said" id="template-find-said" role="status" aria-live="polite"></p>
             @foreach ($groups as $group => $templates)
-                <h3>{{ $group }}</h3>
-                <ul>
+                <h3 data-template-group>{{ $group }}</h3>
+                <ul data-template-list>
                     @foreach ($templates as $template)
                         <x-template-start :template="$template" sheets />
                     @endforeach
@@ -133,4 +159,37 @@
             @endforeach
         </section>
     </form>
+    <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">
+        (() => {
+            // Find a template: narrows the list by words in a template's name, summary, group or sheets. Every word
+            // must match. Without scripts the whole list shows, as before.
+            const line = document.querySelector('[data-template-find]');
+            if (! line) return;
+            const input = line.querySelector('input');
+            const said = document.getElementById('template-find-said');
+            const lists = [...document.querySelectorAll('[data-template-list]')];
+            line.hidden = false;
+            const run = () => {
+                const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+                let shown = 0;
+                lists.forEach((list) => {
+                    let inList = 0;
+                    list.querySelectorAll('li[data-find]').forEach((item) => {
+                        const match = words.every((word) => item.dataset.find.includes(word));
+                        item.hidden = ! match;
+                        inList += match ? 1 : 0;
+                    });
+                    list.hidden = inList === 0;
+                    list.previousElementSibling.hidden = inList === 0;
+                    shown += inList;
+                });
+                said.textContent = words.length === 0 ? '' : (shown === 0
+                    ? `No template matches “${input.value.trim()}”. Try another word, or describe it under Start from an idea.`
+                    : `${shown} ${shown === 1 ? 'template matches' : 'templates match'}.`);
+            };
+            input.addEventListener('input', run);
+            // Enter would send the page's form; here it only finds.
+            input.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+        })();
+    </script>
 </x-dot-layout>

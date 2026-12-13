@@ -7,6 +7,7 @@ use App\Models\Spreadsheet;
 use App\Services\DashboardBuilder;
 use App\Services\DashboardRefused;
 use App\Services\DuplicateRefused;
+use App\Services\TemplateUses;
 use App\Services\WorkbookDuplicates;
 use App\Services\WorkbookSheets;
 use App\Services\WriteLock;
@@ -78,7 +79,7 @@ class GridDuplicateController extends Controller
     }
 
     /** Start from a workbook a team offers as a template. It comes in as a new workbook, the original untouched. */
-    public function fromTemplate(Request $request): RedirectResponse
+    public function fromTemplate(Request $request, TemplateUses $uses): RedirectResponse
     {
         $input = $request->validate(['source' => 'required|integer', 'name' => 'nullable|string|max:255']);
         $source = Spreadsheet::where('is_template', true)->whereIn('team_id', $request->user()->allTeams()->pluck('id'))->findOrFail($input['source']);
@@ -94,7 +95,12 @@ class GridDuplicateController extends Controller
             return back()->with('error', $refused->getMessage());
         }
 
-        return $copy === null ? back()->with('error', WriteLock::BUSY_MESSAGE) : redirect()->route('spreadsheets.show', $copy);
+        if ($copy === null) {
+            return back()->with('error', WriteLock::BUSY_MESSAGE);
+        }
+        $uses->record($request->user(), TemplateUses::TEAM, (string) $source->id);
+
+        return redirect()->route('spreadsheets.show', $copy);
     }
 
     /**

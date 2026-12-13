@@ -34,6 +34,8 @@ export class Sharing {
         this.place = byId('share-place');
         this.templateRow = byId('share-template-row');
         this.template = byId('share-template');
+        this.templateCopy = byId('share-template-copy');
+        this.templateSaid = byId('share-template-said');
         this.linkOn = byId('share-link-on');
         this.linkRest = byId('share-link-rest');
         this.linkUrl = byId('share-link-url');
@@ -48,6 +50,11 @@ export class Sharing {
         });
         this.place.addEventListener('change', () => this.movePlace());
         this.template.addEventListener('change', () => this.change(() => this.editor.server.setShareTemplate(this.template.checked)));
+        byId('share-template-update').addEventListener('click', () => {
+            this.editor.ask('Update the template? New workbooks will start from this workbook as it is now, figures included. Workbooks already made from it stay as they are.', 'Update the template', () => {
+                this.change(() => this.editor.server.updateShareTemplate());
+            });
+        });
         this.linkOn.addEventListener('change', () => this.saveLink());
         this.linkExpiry.addEventListener('change', () => this.saveLink());
         byId('share-link-copy').addEventListener('click', () => this.copy(this.linkUrl.value));
@@ -134,7 +141,7 @@ export class Sharing {
     }
 
     draw(state) {
-        const { owner, team, people, waiting, link, place, template } = state;
+        const { owner, team, people, waiting, link, place, template, template_taken: templateTaken } = state;
 
         const rows = [this.person(owner.name, owner.email, owner.you, make('span', 'can', 'Owner'))];
         if (team) rows.push(this.person(`Everyone in ${team.name}`, `${team.members === 1 ? '1 person' : `${team.members} people`}, by their role in the team`, false, make('span', 'can', 'Team')));
@@ -147,6 +154,12 @@ export class Sharing {
         this.drawPlace(place);
         this.templateRow.hidden = place.team_id === null;
         this.template.checked = template;
+        // T5: the team's new workbooks start from a saved copy; say when it was saved, and offer to save it again.
+        this.templateCopy.hidden = place.team_id === null || !template || !templateTaken;
+        if (templateTaken) {
+            const when = new Date(templateTaken).toLocaleString(undefined, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+            this.templateSaid.textContent = `New workbooks start from the copy saved on ${when}. What changes here reaches them only when you update the template.`;
+        }
 
         this.linkOn.checked = link.enabled;
         this.linkRest.hidden = !link.enabled;

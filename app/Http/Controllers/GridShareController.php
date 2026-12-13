@@ -130,7 +130,19 @@ class GridShareController extends Controller
         return $this->changing($spreadsheet, function () use ($spreadsheet, $on) {
             $this->sharing->setTemplate($spreadsheet, $on);
 
-            return $on ? 'Your team can start from this now.' : 'This is no longer offered as a template.';
+            return $on ? 'Saved as the team\'s template. New workbooks start from it as it is now.' : 'This is no longer offered as a template.';
+        });
+    }
+
+    /** T5: the team's template takes in what this workbook holds now. */
+    public function updateTemplate(Spreadsheet $spreadsheet): JsonResponse
+    {
+        $this->authorize('manageSharing', $spreadsheet);
+
+        return $this->changing($spreadsheet, function () use ($spreadsheet) {
+            $this->sharing->updateTemplate($spreadsheet);
+
+            return 'Template updated. New workbooks start from it as it is now.';
         });
     }
 

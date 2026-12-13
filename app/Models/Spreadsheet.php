@@ -30,8 +30,24 @@ class Spreadsheet extends Model
         'public_expires_at' => 'datetime',
     ];
 
+    /**
+     * The scope that keeps frozen template copies out of every list, search and address (T5). A frozen copy is what
+     * a team template's new workbooks start from; only TemplateCopies reads it, through withoutGlobalScope.
+     */
+    public const ORIGINALS = 'originals';
+
     protected static function booted(): void
     {
+        static::addGlobalScope(self::ORIGINALS, fn (Builder $query) => $query->whereNull($query->qualifyColumn('frozen_from_id')));
+
+        // A workbook offered as a template takes its frozen copy with it. (Deleting a team removes both through the
+        // database; a copy is owned by the team's owner, so it never outlives its team.)
+        static::deleting(function (Spreadsheet $spreadsheet) {
+            if ($spreadsheet->frozen_from_id === null) {
+                static::withoutGlobalScope(self::ORIGINALS)->where('frozen_from_id', $spreadsheet->id)->get()->each->delete();
+            }
+        });
+
         // Every spreadsheet needs at least one tab to open into -- mirrors
         // what a new file in Sheets/Excel looks like on creation.
         // A workbook made for an InfoDot process step hands the step back when it is deleted.

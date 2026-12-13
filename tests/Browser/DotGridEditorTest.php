@@ -4157,7 +4157,7 @@ class DotGridEditorTest extends DuskTestCase
             $browser->waitForTextIn('#share-place-said', "In {$team->name}.");
             $browser->waitForTextIn('#note', 'This belongs to the team now.');
             $browser->waitFor('#share-template-row:not([hidden])')->check('#share-template');
-            $browser->waitForTextIn('#note', 'Your team can start from this now.');
+            $browser->waitForTextIn('#note', "Saved as the team's template. New workbooks start from it as it is now.");
             $this->assertTrue((bool) $sheet->fresh()->is_template);
 
             $browser->loginAs($mate)->visit('/spreadsheets/create');

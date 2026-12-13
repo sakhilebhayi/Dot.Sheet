@@ -60,6 +60,21 @@ class TemplateCatalogue
     }
 
     /**
+     * "For your business" (connected template library): published blueprints whose standard serves the journey stage, those
+     * made for that stage alone first, then by title.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function forStage(string $stage, int $limit = 3): array
+    {
+        $found = array_values(array_filter($this->published(), fn (array $template) => in_array($stage, (array) ($template['standard']['stages'] ?? []), true)));
+
+        usort($found, fn (array $a, array $b) => [count((array) $a['standard']['stages']), (string) $a['title']] <=> [count((array) $b['standard']['stages']), (string) $b['title']]);
+
+        return array_slice($found, 0, $limit);
+    }
+
+    /**
      * A published blueprint by its key.
      *
      * @return array<string, mixed>|null

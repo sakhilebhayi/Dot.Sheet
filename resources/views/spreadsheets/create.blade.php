@@ -70,6 +70,18 @@
             </section>
         @endif
 
+        @if ($journey)
+            <section class="starts" aria-labelledby="for-you-title">
+                <h2 id="for-you-title">For your business</h2>
+                <p>{{ $journey['company'] }} is in the {{ $journey['stage_name'] }} stage on InfoDot{{ $journey['level'] && $journey['level_name'] ? ', level '.$journey['level'].': '.$journey['level_name'] : '' }}. These templates are made for {{ Str::lcfirst(rtrim(App\Services\InfoDot\CompanyJourney::STAGES[$journey['stage']], '.')) }}.</p>
+                <ul>
+                    @foreach ($forYou as $template)
+                        <x-template-start :template="$template" />
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
         @if ($recent !== [])
             <section class="starts" aria-labelledby="recent-title">
                 <h2 id="recent-title">Recently used</h2>

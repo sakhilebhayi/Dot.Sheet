@@ -12,6 +12,7 @@ use App\Models\Team;
 use App\Services\ExportTooLargeException;
 use App\Services\IdeaStarts;
 use App\Services\InfoDot\CompanyCard;
+use App\Services\InfoDot\CompanyJourney;
 use App\Services\Integrations\FilesLibrary;
 use App\Services\ProtectionRefused;
 use App\Services\SheetImports;
@@ -105,15 +106,21 @@ class SpreadsheetController extends Controller
      * An InfoDot process step links to /spreadsheets/create?template=<key>: the blueprint it names is offered first, and
      * nothing is made until the person presses it (the page's own "Belongs to" goes with it). An unknown key is ignored.
      */
-    public function create(Request $request, TemplateCatalogue $templates, CompanyCard $cards, TemplateUses $uses)
+    public function create(Request $request, TemplateCatalogue $templates, CompanyCard $cards, TemplateUses $uses, CompanyJourney $journeys)
     {
+        // "For your business": the templates for the journey stage of the company the page starts in.
+        $startsIn = $this->startsIn();
+        $team = $startsIn === null ? null : Team::find($startsIn);
+        $journey = $team instanceof Team ? $journeys->for($request->user(), $team) : null;
+        $forYou = $journey === null ? [] : $templates->forStage($journey['stage']);
+
         $closest = array_filter(array_map(fn (string $key) => $templates->find($key), (array) session('idea_keys', [])));
         $key = $request->query('template');
         $suggested = is_string($key) && $key !== '' ? $templates->find($key) : null;
 
         $ours = Spreadsheet::where('is_template', true)->whereIn('team_id', auth()->user()->allTeams()->pluck('id'))->with('team:id,name')->orderBy('name')->limit(self::TEAM_TEMPLATES_LISTED)->get(['id', 'name', 'team_id']);
 
-        return view('spreadsheets.create', ['recent' => $uses->recent($request->user()), 'ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $this->startsIn(), 'cards' => $this->cards($cards)]);
+        return view('spreadsheets.create', ['recent' => $uses->recent($request->user()), 'ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $startsIn, 'cards' => $this->cards($cards), 'journey' => $forYou === [] ? null : $journey + ['company' => $team->name], 'forYou' => $forYou]);
     }
 
     /**

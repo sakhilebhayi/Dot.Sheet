@@ -5,7 +5,7 @@
         </x-slot>
 
         <h1 class="auth-heading">Create account.</h1>
-        <p class="auth-sub">Start your Dot.Sheet workspace today — it's free.</p>
+        <p class="auth-sub">Start your Dot.Sheet workspace today.</p>
 
         @if ($errors->any())
             <div class="ds-error-box">

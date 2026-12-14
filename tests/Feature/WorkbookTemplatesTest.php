@@ -26,7 +26,9 @@ class WorkbookTemplatesTest extends TestCase
 
     /** The blueprints added with the template standard (W4). */
     private const NEW_TEMPLATES = ['customer-register', 'supplier-register', 'procurement-tracker', 'performance-dashboard', 'risk-register',
-        'fixed-asset-register', 'start-up-costs', 'monthly-budget', 'employee-register'];
+        'fixed-asset-register', 'start-up-costs', 'monthly-budget', 'employee-register',
+        // T6 of the connected template library.
+        'marketing-tracker', 'stock-movement-log', 'income-and-expense-register'];
 
     private User $owner;
 
@@ -649,6 +651,102 @@ class WorkbookTemplatesTest extends TestCase
         $headings = Cell::where('sheet_tab_id', $employees->id)->where('row_index', 0)->pluck('raw_value')->implode(' | ');
         $this->assertDoesNotMatchRegularExpression('/\bID\b|identity|passport|race|health|medical|disab|religio|gender|birth|salary|bank/i', $headings);
         $this->assertSame('A starting point, not legal advice.', app(TemplateCatalogue::class)->find('employee-register')['standard']['notice']);
+    }
+
+    public function test_the_marketing_tracker_works_out_cost_per_customer_return_and_each_channel(): void
+    {
+        $spreadsheet = $this->make('marketing-tracker');
+        $campaigns = $this->tab($spreadsheet, 'Campaigns');
+        $this->fillIn($campaigns, [
+            'A2' => 'Winter flyers', 'B2' => 'Print and flyers', 'E2' => '1000', 'F2' => '1200', 'G2' => '40', 'H2' => '4', 'I2' => '6000',
+            'A3' => 'Facebook week', 'B3' => 'Social media', 'E3' => '500', 'F3' => '400', 'G3' => '80', 'H3' => '0', 'I3' => '0',
+        ]);
+
+        $this->assertEqualsWithDelta(30, (float) $this->shown($campaigns, 'J2'), 0.0001);
+        $this->assertEqualsWithDelta(300, (float) $this->shown($campaigns, 'K2'), 0.0001);
+        $this->assertSame('', (string) $this->shown($campaigns, 'K3'), 'no customers yet: no cost per customer, not an error');
+        $this->assertSame('Over budget', $this->shown($campaigns, 'L2'));
+        $this->assertSame('Within budget', $this->shown($campaigns, 'L3'));
+
+        $summary = $this->tab($spreadsheet, 'Summary');
+        $this->assertSame('1600', $this->shown($summary, 'B6'));
+        $this->assertSame('4', $this->shown($summary, 'B8'));
+        $this->assertEqualsWithDelta(400, (float) $this->shown($summary, 'B10'), 0.0001);
+        $this->assertEqualsWithDelta(2.75, (float) $this->shown($summary, 'B11'), 0.0001);
+        $this->assertSame('1', $this->shown($summary, 'B12'));
+        // By channel: Social media is row 15, Print and flyers row 18.
+        $this->assertSame('400', $this->shown($summary, 'B15'));
+        $this->assertSame('80', $this->shown($summary, 'C15'));
+        $this->assertSame('', (string) $this->shown($summary, 'F15'));
+        $this->assertSame('1200', $this->shown($summary, 'B18'));
+        $this->assertEqualsWithDelta(300, (float) $this->shown($summary, 'F18'), 0.0001);
+
+        $answer = $this->postJson("/spreadsheets/{$campaigns->spreadsheet_id}/tabs/{$campaigns->id}/cells", ['version' => StructureVersion::current($campaigns->spreadsheet_id), 'edits' => [['row' => 3, 'col' => 1, 'value' => 'Billboards on the moon']]])->assertOk()->json();
+        $this->assertNotEmpty($answer['refused'], 'the channel comes from the list');
+    }
+
+    public function test_the_stock_movement_log_works_out_what_is_on_hand_from_the_movements(): void
+    {
+        $spreadsheet = $this->make('stock-movement-log');
+        $items = $this->tab($spreadsheet, 'Items');
+        $this->fillIn($items, ['A2' => 'B10', 'B2' => 'Bolts', 'D2' => '20', 'I2' => '10', 'A3' => 'N10', 'B3' => 'Nuts', 'D3' => '5', 'I3' => '2']);
+        $movements = $this->tab($spreadsheet, 'Movements');
+        $this->fillIn($movements, [
+            'B2' => 'B10', 'C2' => 'In', 'D2' => '30',
+            'B3' => 'B10', 'C3' => 'Out', 'D3' => '35',
+            'B4' => 'B10', 'C4' => 'Count correction', 'D4' => '-6',
+            'B5' => 'N10', 'C5' => 'Out', 'D5' => '8',
+            'B6' => 'X99', 'C6' => 'In', 'D6' => '1',
+        ]);
+
+        $this->assertSame('30', $this->shown($items, 'E2'));
+        $this->assertSame('35', $this->shown($items, 'F2'));
+        $this->assertSame('-6', $this->shown($items, 'G2'));
+        $this->assertSame('9', $this->shown($items, 'H2'));
+        $this->assertSame('Reorder', $this->shown($items, 'J2'));
+        $this->assertSame('-3', $this->shown($items, 'H3'));
+        $this->assertSame('Check the count', $this->shown($items, 'J3'));
+        $this->assertSame('Bolts', $this->shown($movements, 'E2'));
+        $this->assertSame('Code not on Items', $this->shown($movements, 'E6'));
+
+        $summary = $this->tab($spreadsheet, 'Summary');
+        $this->assertSame('2', $this->shown($summary, 'B4'));
+        $this->assertSame('5', $this->shown($summary, 'B5'));
+        $this->assertSame('1', $this->shown($summary, 'B6'));
+        $this->assertSame('1', $this->shown($summary, 'B7'));
+        $this->assertSame('1', $this->shown($summary, 'B8'));
+    }
+
+    public function test_the_income_and_expense_register_takes_vat_out_from_its_rate_cell_and_totals_each_month(): void
+    {
+        $spreadsheet = $this->make('income-and-expense-register');
+        $register = $this->tab($spreadsheet, 'Register');
+        $this->fillIn($register, [
+            'A2' => (string) $this->serial('2026-03-05'), 'B2' => 'Income', 'C2' => 'Sales', 'F2' => '1150', 'G2' => 'Yes',
+            'A3' => (string) $this->serial('2026-03-20'), 'B3' => 'Expense', 'C3' => 'Rent', 'F3' => '400', 'G3' => 'No',
+            'A4' => (string) $this->serial('2026-04-02'), 'B4' => 'Expense', 'C4' => 'Stock and materials', 'F4' => '230', 'G4' => 'Yes',
+        ]);
+
+        $this->assertEqualsWithDelta(150, (float) $this->shown($register, 'H2'), 0.0001);
+        $this->assertEqualsWithDelta(1000, (float) $this->shown($register, 'I2'), 0.0001);
+        $this->assertSame('', (string) $this->shown($register, 'H3'));
+        $this->assertSame('400', $this->shown($register, 'I3'));
+        $this->assertSame('3', $this->shown($register, 'J2'));
+        $this->assertSame('2026', $this->shown($register, 'K2'));
+
+        $summary = $this->tab($spreadsheet, 'Summary');
+        $this->assertSame('2026', $this->shown($summary, 'B9'));
+        $this->assertEqualsWithDelta(1000, (float) $this->shown($summary, 'C12'), 0.0001);
+        $this->assertEqualsWithDelta(600, (float) $this->shown($summary, 'C13'), 0.0001);
+        $this->assertEqualsWithDelta(400, (float) $this->shown($summary, 'C14'), 0.0001);
+        $this->assertEqualsWithDelta(120, (float) $this->shown($summary, 'D15'), 0.0001);
+        $this->assertEqualsWithDelta(1000, (float) $this->shown($summary, 'B21'), 0.0001, 'March income');
+        $this->assertEqualsWithDelta(400, (float) $this->shown($summary, 'C21'), 0.0001, 'March expenses');
+        $this->assertEqualsWithDelta(200, (float) $this->shown($summary, 'C22'), 0.0001, 'April expenses');
+        $this->assertEqualsWithDelta(400, (float) $this->shown($summary, 'D31'), 0.0001);
+
+        $this->fillIn($summary, ['B8' => '0']);
+        $this->assertSame('0', $this->shown($register, 'H2'));
     }
 
     public function test_allowed_values_and_colour_rules_arrive_on_the_sheet(): void

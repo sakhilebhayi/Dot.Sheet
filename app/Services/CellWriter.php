@@ -6,6 +6,7 @@ use App\Models\Cell;
 use App\Models\CellHistory;
 use App\Models\SheetTab;
 use App\Services\Formula\Recalculator;
+use App\Support\DateText;
 
 /**
  * Writing people's edits to a sheet: validation, the cell, its history and everything that depends on
@@ -168,6 +169,7 @@ class CellWriter
 
         $before = $cell === null ? null : ($cell->formula ?? $cell->raw_value);
         $isFormula = ($edit['text'] ?? false) !== true && str_starts_with($value, '=') && strlen($value) > 1;
+        $value = $isFormula || ($edit['text'] ?? false) === true ? $value : $this->asDate($value, $formatting);
         $attributes = [
             'raw_value' => $isFormula ? '' : $value,
             'computed_value' => null,
@@ -185,5 +187,23 @@ class CellWriter
         if ((string) $before !== $value) {
             CellHistory::create(['cell_id' => $cell->id, 'user_id' => $userId, 'old_value' => $before, 'new_value' => $value, 'created_at' => now()]);
         }
+    }
+
+    /**
+     * A date typed into a cell shown as a date is kept as the date number, as a spreadsheet does, so that comparing
+     * it with TODAY(), adding days to it and COUNT or MAX over a column of dates all work (T7 QA, F9). Anything that
+     * is not a real date stays exactly as typed.
+     *
+     * @param  array<string, mixed>|null  $formatting
+     */
+    private function asDate(string $value, ?array $formatting): string
+    {
+        if (! in_array($formatting['number_format'] ?? null, ['date', 'datetime'], true)) {
+            return $value;
+        }
+
+        $serial = DateText::serial($value);
+
+        return $serial === null ? $value : (string) $serial;
     }
 }

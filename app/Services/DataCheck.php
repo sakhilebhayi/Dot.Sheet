@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Cell;
 use App\Services\Formula\FormulaFromWords;
+use App\Support\DateText;
 
 /**
  * Looks over a table for what usually goes wrong: repeated rows, gaps, the same word spelt two ways, spare
@@ -192,15 +193,7 @@ class DataCheck
 
     private function serial(string $value): ?int
     {
-        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $value, $m) === 1) {
-            [$year, $month, $day] = [(int) $m[1], (int) $m[2], (int) $m[3]];
-        } elseif (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $value, $m) === 1) {
-            [$day, $month, $year] = [(int) $m[1], (int) $m[2], (int) $m[3]];
-        } else {
-            return null;
-        }
-
-        return checkdate($month, $day, $year) ? (int) (gmmktime(0, 0, 0, $month, $day, $year) / 86400) + 25569 : null;
+        return DateText::serial($value);
     }
 
     /**

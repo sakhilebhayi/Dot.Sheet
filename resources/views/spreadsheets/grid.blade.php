@@ -339,7 +339,7 @@
             <p class="dock-note">CSV and Excel files in this business’s library. The file stays in Dot.Files, and its page there shows this workbook uses it.</p>
             <form class="dock-form" id="library-form" role="search">
                 <label for="library-search">Find a file</label>
-                <input id="library-search" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Name or folder">
+                <input id="library-search" type="search" class="dsr-filter" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Name or folder">
                 <button class="button" type="submit">Find</button>
             </form>
             <p class="dock-note" id="library-state" role="status"></p>
@@ -447,7 +447,7 @@
             <button class="button" type="submit">Work it out</button>
         </form>
         <div class="assistant-detail" id="assistant-answer" hidden></div>
-        <input class="assistant-search" id="assistant-search" autocomplete="off" spellcheck="false" placeholder="Or find a function" aria-label="Find a function">
+        <input class="assistant-search dsr-filter" id="assistant-search" type="search" autocomplete="off" spellcheck="false" placeholder="Or find a function" aria-label="Find a function">
         <ul class="assistant-list" id="assistant-list"></ul>
         <div class="assistant-detail" id="assistant-detail" hidden></div>
     </aside>

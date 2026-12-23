@@ -389,7 +389,9 @@
       arrow out, for a live filter that has nothing to submit.
    2. .dsr-filter (<x-dot.filter-search>, or a host's own input with the class): the pill with no arrow, on a bare input.
    Off the dark header bar the cream pill would sit on a light page with only its soft under-shadow, so in a page it also
-   carries a 1px edge, --dsr-page-edge (any ancestor may map it). The header pill is unchanged. */
+   carries a 1px edge, --dsr-page-edge (any ancestor may map it). The header pill is unchanged.
+   0.7.1 (owner, 2026-12-16): the edge is ink at 55%, so the pill's outline reaches 3:1 against a light page (3.4:1 to 3.7:1 from
+   #e0e0e0 to white; WCAG 1.4.11). At 16% it was 1.4:1 and the cream fill itself is about 1.05:1, so the box was hard to see. */
 .dsr.dsr--page {
     max-width: var(--dsr-page-w, none);
     margin: 0;
@@ -398,7 +400,7 @@
 .dsr.dsr--page .dsr-input,
 .dsr.dsr--page .dsr-input:focus,
 .dsr.dsr--page .dsr-input:focus-visible {
-    box-shadow: var(--dsr-shadow), 0 0 0 1px var(--dsr-page-edge, rgba(27, 33, 36, 0.16));
+    box-shadow: var(--dsr-shadow), 0 0 0 1px var(--dsr-page-edge, rgba(27, 33, 36, 0.55));
 }
 
 .dsr.dsr--nogo .dsr-input {
@@ -428,7 +430,7 @@
     caret-color: var(--dsr-pill-ink);
     -webkit-appearance: textfield;
     appearance: textfield;
-    box-shadow: var(--dsr-shadow), 0 0 0 1px var(--dsr-page-edge, rgba(27, 33, 36, 0.16));
+    box-shadow: var(--dsr-shadow), 0 0 0 1px var(--dsr-page-edge, rgba(27, 33, 36, 0.55));
     transition: box-shadow 0.12s var(--dsr-ease);
 }
 
@@ -450,7 +452,7 @@
     border: 0;
     outline: 2px solid var(--dsr-ring);
     outline-offset: 0;
-    box-shadow: var(--dsr-shadow), 0 0 0 1px var(--dsr-page-edge, rgba(27, 33, 36, 0.16));
+    box-shadow: var(--dsr-shadow), 0 0 0 1px var(--dsr-page-edge, rgba(27, 33, 36, 0.55));
 }
 
 @media (forced-colors: active) {

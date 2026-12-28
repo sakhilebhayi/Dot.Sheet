@@ -1,0 +1,154 @@
+name: MariaDB rehearsal
+
+# Runs the whole test suite on MariaDB, and rehearses moving the data from SQLite to MariaDB. Nothing here touches the live site: the database is
+# made for the run, filled with made-up data and thrown away. Production still runs on SQLite.
+#
+# The database starts with the live server's version and defaults (latin1 text, not strict), so that a setting the application forgets to make
+# shows up here first. The live server runs on UTC; this one runs on London time on purpose, so that times cannot depend on that.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DB_HOST: 127.0.0.1
+  DB_PORT: '3306'
+  DB_USERNAME: root
+  DB_PASSWORD: ''
+
+jobs:
+  tests:
+    name: PHP tests on MariaDB 11.4
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+          extensions: mbstring, intl, sqlite3, pdo_sqlite, pdo_mysql, bcmath, gd, zip, xml, fileinfo
+      - name: Start MariaDB with the live server's defaults
+        run: |
+          docker run -d --name mariadb -p 3306:3306 -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_ROOT_HOST=% -e TZ=Europe/London mariadb:11.4 \
+            --character-set-server=latin1 --collation-server=latin1_swedish_ci --sql-mode=NO_ENGINE_SUBSTITUTION --innodb-buffer-pool-size=478M
+          for _ in $(seq 1 60); do docker exec mariadb mariadb -h127.0.0.1 -uroot -e 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -e "select version(), @@time_zone, @@system_time_zone, @@sql_mode, @@character_set_server; create database sheet; create database testing"
+      # The runner's own mysqldump is Oracle's and cannot read MariaDB. The live server has mariadb-dump 11.4, so the backup is made with that here too.
+      - name: The live server's dump tool
+        run: |
+          printf '#!/bin/sh\nexec docker run --rm --network host -v /home:/home -v /tmp:/tmp mariadb:11.4 mariadb-dump "$@"\n' | sudo tee /usr/local/bin/mariadb-dump
+          sudo chmod 755 /usr/local/bin/mariadb-dump
+          mariadb-dump --version
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      # phpunit.xml pins SQLite with force="true", so the environment cannot change it. This makes a second file that differs only in the database.
+      - name: Tests
+        run: |
+          sed -e 's|name="DB_CONNECTION" value="sqlite"|name="DB_CONNECTION" value="mysql"|' -e 's|name="DB_DATABASE" value=":memory:"|name="DB_DATABASE" value="testing"|' phpunit.xml > phpunit.mariadb.xml
+          [ "$(diff phpunit.xml phpunit.mariadb.xml | grep -c '^>')" = 2 ]
+          vendor/bin/phpunit --configuration=phpunit.mariadb.xml --colors=never
+
+  move:
+    name: Move SQLite data to MariaDB and compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE: ${{ github.workspace }}/database/database.sqlite
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+          extensions: mbstring, intl, sqlite3, pdo_sqlite, pdo_mysql, bcmath, gd, zip, xml, fileinfo
+      - name: Start MariaDB with the live server's defaults
+        run: |
+          docker run -d --name mariadb -p 3306:3306 -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_ROOT_HOST=% -e TZ=Europe/London mariadb:11.4 \
+            --character-set-server=latin1 --collation-server=latin1_swedish_ci --sql-mode=NO_ENGINE_SUBSTITUTION --innodb-buffer-pool-size=478M
+          for _ in $(seq 1 60); do docker exec mariadb mariadb -h127.0.0.1 -uroot -e 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -e "create database sheet"
+      # The runner's own mysqldump is Oracle's and cannot read MariaDB. The live server has mariadb-dump 11.4, so the backup is made with that here too.
+      - name: The live server's dump tool
+        run: |
+          printf '#!/bin/sh\nexec docker run --rm --network host -v /home:/home -v /tmp:/tmp mariadb:11.4 mariadb-dump "$@"\n' | sudo tee /usr/local/bin/mariadb-dump
+          sudo chmod 755 /usr/local/bin/mariadb-dump
+          mariadb-dump --version
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: A SQLite database with demonstration data
+        run: |
+          sed -e 's|^DB_CONNECTION=.*|DB_CONNECTION=sqlite|' -e "s|^DB_DATABASE=.*|DB_DATABASE=$SOURCE|" .env.example > .env
+          php artisan key:generate
+          touch "$SOURCE"
+          php artisan migrate:fresh --seed --force
+          # Letters outside latin1, a time that British summer time skips, and an hour it repeats.
+          php -r '$d = new PDO("sqlite:".getenv("SOURCE")); $d->exec("update users set name = \x27Zoë Đặng 名前 😀\x27, created_at = \x272026-03-29 01:30:00\x27, updated_at = \x272026-10-25 01:30:00\x27 where id = (select min(id) from users)");'
+          php tests/Fixtures/fill-empty-tables.php "$SOURCE"
+          sha256sum "$SOURCE" | tee before.sum
+      - name: The same tables in MariaDB
+        run: DB_CONNECTION=mysql DB_DATABASE=sheet php artisan migrate --force
+      # Table and column names only. scripts/database/check-sqlite-fits.php compares a SQLite database with this list.
+      - name: The rules of the tables, as MariaDB made them
+        run: |
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -N -B -e "
+            select 'RULE', 'column', table_name, column_name, column_type, is_nullable from information_schema.columns where table_schema = 'sheet' order by table_name, ordinal_position;
+            select 'RULE', 'json', table_name, constraint_name from information_schema.check_constraints where constraint_schema = 'sheet' and check_clause like 'json_valid%';
+            select 'RULE', 'unique', table_name, index_name, group_concat(column_name order by seq_in_index) from information_schema.statistics where table_schema = 'sheet' and non_unique = 0 group by table_name, index_name;" | tee rules.tsv
+          php scripts/database/check-sqlite-fits.php "$SOURCE" < rules.tsv
+      - name: Copy and compare
+        run: |
+          time DB_DATABASE=sheet php scripts/database/copy-sqlite-to-mariadb.php
+          sha256sum -c before.sum
+      - name: The comparison notices a changed row, and a second copy is refused
+        run: |
+          docker exec mariadb mariadb -h127.0.0.1 -uroot sheet -e "start transaction; update users set name = concat(name, '.') order by id limit 1; commit"
+          if DB_DATABASE=sheet php scripts/database/copy-sqlite-to-mariadb.php --verify; then echo "::error::a changed row was not noticed"; exit 1; fi
+          if DB_DATABASE=sheet php scripts/database/copy-sqlite-to-mariadb.php; then echo "::error::copied over existing rows"; exit 1; fi
+      - name: The application reads what was moved
+        run: |
+          read_it() { php artisan tinker --execute 'echo json_encode([App\Models\User::count(), App\Models\Team::count(), App\Models\Spreadsheet::count(), (string) App\Models\User::orderBy("id")->first()->created_at, (string) App\Models\User::orderBy("id")->first()->updated_at]);'; }
+          A="$(read_it)"; B="$(DB_CONNECTION=mysql DB_DATABASE=sheet read_it)"
+          echo "SQLite:  $A"; echo "MariaDB: $B"; [ "$A" = "$B" ]
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -N -e "select table_name, engine, table_collation from information_schema.tables where table_schema = 'sheet' and (engine <> 'InnoDB' or table_collation <> 'utf8mb4_unicode_ci')" | tee odd.txt
+          [ ! -s odd.txt ]
+      - name: The set-up can be undone and made again
+        if: ${{ !cancelled() }}
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: testing
+        run: |
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -e "create database if not exists testing"
+          php artisan migrate --force > /dev/null && php artisan migrate:reset --force && php artisan migrate --force > /dev/null && echo "UNDONE AND MADE AGAIN"
+      - name: Back up, lose everything, restore, and compare every table
+        if: ${{ !cancelled() }}
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: sheet
+        run: |
+          sql() { docker exec -i mariadb mariadb -h127.0.0.1 -uroot --default-character-set=utf8mb4 "$@"; }
+          sums() { for t in $(sql -N -e "select table_name from information_schema.tables where table_schema = 'sheet' order by 1"); do sql -N sheet -e "checksum table \`$t\`"; done; }
+          keys() { sql -N -e "select count(*) from information_schema.referential_constraints where constraint_schema = 'sheet'"; }
+          sums > before.txt; keys > keys-before.txt
+          [ "$(wc -l < before.txt)" -ge 26 ]
+          COPY="$HOME/deploy/sheet.sql.gz"; mkdir -p "$HOME/deploy/app"
+          printf 'DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3306\nDB_DATABASE=sheet\nDB_USERNAME=root\nDB_PASSWORD=\n' > "$HOME/deploy/app/.env"
+          DEPLOY_PATH="$HOME/deploy/app" OUT="$COPY" php < scripts/deploy/mariadb-copy.php
+          [ "$(stat -c %a "$COPY")" = 600 ]
+          sql -e "drop database sheet; create database sheet"
+          if php artisan migrate:status >/dev/null 2>&1; then echo "::error::the database was not lost"; exit 1; fi
+          gunzip -c "$COPY" | sql sheet
+          sums > after.txt; keys > keys-after.txt
+          diff before.txt after.txt && diff keys-before.txt keys-after.txt
+          echo "RESTORED: $(wc -l < after.txt) tables the same, $(cat keys-after.txt) references"
+          php artisan migrate:status --pending
+          php artisan tinker --execute 'echo "The application reads ", App\Models\Team::count(), " companies", PHP_EOL;'

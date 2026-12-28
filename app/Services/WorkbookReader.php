@@ -56,8 +56,8 @@ class WorkbookReader
         ImportGuard::checkArchive($path, $extension);
 
         $total = 0;
-        foreach (IOFactory::createReader(self::READERS[$extension])->listWorksheetInfo($path) as $sheet) {
-            $total += (int) $sheet['totalRows'] * (int) $sheet['totalColumns'];
+        foreach (ImportGuard::sheets($path, $extension) as $sheet) {
+            $total += $sheet['rows'] * $sheet['columns'];
         }
 
         return $total;

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\OLERead;
+use RuntimeException;
 use Throwable;
 use XMLReader;
 use ZipArchive;
@@ -45,6 +46,11 @@ final class ImportGuard
      * 60,000 strings is the whole-workbook import's own cell limit.
      */
     public const XLS_RECORD_LIMITS = ['strings' => 60_000, 'formats' => 5_000, 'fonts' => 5_000];
+
+    private const ODS_TABLE = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
+
+    /** Past the last row an ODS sheet can have, and small enough that no file's total can leave the integer range. */
+    private const ODS_FARTHEST = 2_000_000;
 
     private const XLS_SST = 0x00FC;
 
@@ -188,12 +194,12 @@ final class ImportGuard
     {
         self::checkArchive($path, $extension);
 
-        $info = IOFactory::createReader(self::READERS[$extension])->listWorksheetInfo($path)[0] ?? null;
+        $info = self::sheets($path, $extension)[0] ?? null;
         if ($info === null) {
             return ['name' => '', 'cells' => 0];
         }
 
-        $cells = (int) $info['totalRows'] * (int) $info['totalColumns'];
+        $cells = $info['rows'] * $info['columns'];
         $limit = (int) config('sheet.import_first_sheet_max_cells', 100000);
         if ($limit > 0 && $cells > $limit) {
             throw new ImportRefused(sprintf(
@@ -202,6 +208,80 @@ final class ImportGuard
             ));
         }
 
-        return ['name' => (string) $info['worksheetName'], 'cells' => $cells];
+        return ['name' => $info['name'], 'cells' => $cells];
+    }
+
+    /**
+     * Every sheet's name and how far its used area reaches, read without loading the file. ODS files are measured here:
+     * PhpSpreadsheet 5.14's listWorksheetInfo() refuses a sheet with a blank row (an empty table:table-row element),
+     * which ordinary files have and its own writer makes.
+     *
+     * @return list<array{name: string, rows: int, columns: int}>
+     */
+    public static function sheets(string $path, string $extension): array
+    {
+        if ($extension === 'ods') {
+            return self::odsSheets($path);
+        }
+
+        return array_map(
+            fn (array $sheet): array => ['name' => (string) $sheet['worksheetName'], 'rows' => (int) $sheet['totalRows'], 'columns' => (int) $sheet['totalColumns']],
+            array_values(IOFactory::createReader(self::READERS[$extension])->listWorksheetInfo($path)),
+        );
+    }
+
+    /**
+     * @return list<array{name: string, rows: int, columns: int}>
+     *
+     * @throws RuntimeException when the file is not a readable ODS workbook
+     */
+    private static function odsSheets(string $path): array
+    {
+        $reader = new XMLReader;
+        // LIBXML_NONET: never fetch anything named inside the file.
+        if (! @$reader->open('zip://'.$path.'#content.xml', null, LIBXML_NONET | LIBXML_COMPACT)) {
+            throw new RuntimeException('The ODS file has no content to read.');
+        }
+
+        $sheets = [];
+        $at = -1;
+        $row = $column = 0;
+        try {
+            $more = @$reader->read();
+            while ($more) {
+                $skip = false;
+                if ($reader->nodeType === XMLReader::ELEMENT && $reader->namespaceURI === self::ODS_TABLE) {
+                    if ($reader->localName === 'table') {
+                        $sheets[++$at] = ['name' => (string) $reader->getAttribute('table:name'), 'rows' => 0, 'columns' => 0];
+                        $row = 0;
+                    } elseif ($at >= 0 && $reader->localName === 'table-row') {
+                        $row = self::advance($row, $reader->getAttribute('table:number-rows-repeated'));
+                        $column = 0;
+                    } elseif ($at >= 0 && in_array($reader->localName, ['table-cell', 'covered-table-cell'], true)) {
+                        $column = self::advance($column, $reader->getAttribute('table:number-columns-repeated'));
+                        // Only a cell with something in it extends the used area; what is inside it is not walked.
+                        if ($reader->localName === 'table-cell' && ! $reader->isEmptyElement) {
+                            $sheets[$at] = ['name' => $sheets[$at]['name'], 'rows' => $row, 'columns' => max($sheets[$at]['columns'], $column)];
+                            $skip = true;
+                        }
+                    }
+                }
+                $more = $skip ? @$reader->next() : @$reader->read();
+            }
+        } finally {
+            $reader->close();
+        }
+
+        if ($sheets === []) {
+            throw new RuntimeException('The ODS file holds no sheets.');
+        }
+
+        return array_values($sheets);
+    }
+
+    /** Moves on by a repeat count from the file, never past ODS_FARTHEST. */
+    private static function advance(int $from, ?string $repeated): int
+    {
+        return min(self::ODS_FARTHEST, $from + min(self::ODS_FARTHEST, max(1, (int) $repeated)));
     }
 }

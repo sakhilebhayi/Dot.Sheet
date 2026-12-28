@@ -21,9 +21,13 @@ env:
 
 jobs:
   tests:
-    name: PHP tests on MariaDB 11.4
+    name: PHP tests on MariaDB 11.4 (${{ matrix.part }} of 4)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
@@ -55,7 +59,10 @@ jobs:
         run: |
           sed -e 's|name="DB_CONNECTION" value="sqlite"|name="DB_CONNECTION" value="mysql"|' -e 's|name="DB_DATABASE" value=":memory:"|name="DB_DATABASE" value="testing"|' phpunit.xml > phpunit.mariadb.xml
           [ "$(diff phpunit.xml phpunit.mariadb.xml | grep -c '^>')" = 2 ]
-          vendor/bin/phpunit --configuration=phpunit.mariadb.xml --colors=never
+          # Every test file belongs to exactly one part: each fourth file of the sorted list.
+          mapfile -t FILES < <(find tests/Unit tests/Feature packages/*/tests -name '*Test.php' | LC_ALL=C sort | awk 'NR % 4 == ${{ matrix.part }} - 1')
+          echo "${#FILES[@]} files"
+          vendor/bin/phpunit --configuration=phpunit.mariadb.xml --colors=never "${FILES[@]}"
 
   move:
     name: Move SQLite data to MariaDB and compare

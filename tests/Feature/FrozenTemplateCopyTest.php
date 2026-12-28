@@ -14,6 +14,7 @@ use App\Services\TemplateCopies;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\KnowsTheDatabase;
 use Tests\TestCase;
 
 /**
@@ -23,6 +24,7 @@ use Tests\TestCase;
  */
 class FrozenTemplateCopyTest extends TestCase
 {
+    use KnowsTheDatabase;
     use RefreshDatabase;
 
     private User $owner;
@@ -136,6 +138,9 @@ class FrozenTemplateCopyTest extends TestCase
 
     public function test_the_migration_takes_a_copy_of_each_template_already_offered_and_skips_one_too_large(): void
     {
+        if (! $this->onSqlite()) {
+            $this->markTestSkipped('Changing a table ends the test\'s own transaction on MariaDB. The rehearsal undoes and makes every migration there.');
+        }
         $migration = require database_path('migrations/2026_12_17_000002_keep_a_frozen_copy_of_each_team_template.php');
         $migration->down();
 

@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\KnowsTheDatabase;
 use Tests\TestCase;
 
 /**
@@ -27,6 +28,7 @@ use Tests\TestCase;
  */
 class StructureOpsFlagAndSafetyTest extends TestCase
 {
+    use KnowsTheDatabase;
     use RefreshDatabase;
 
     private User $user;
@@ -189,8 +191,10 @@ class StructureOpsFlagAndSafetyTest extends TestCase
 
         // The chunk writes its cells in one statement and then their history (EA-4): a failure at the history
         // must take the cells back with it.
-        DB::listen(function (QueryExecuted $query) {
-            if (str_starts_with($query->sql, 'insert into "cell_history"')) {
+        $failed = false;
+        DB::listen(function (QueryExecuted $query) use (&$failed) {
+            if (str_starts_with(self::plainSql($query->sql), 'insert into "cell_history"')) {
+                $failed = true;
                 throw new \RuntimeException('boom');
             }
         });
@@ -200,6 +204,7 @@ class StructureOpsFlagAndSafetyTest extends TestCase
         } catch (\Throwable) {
         }
 
+        $this->assertTrue($failed, 'the failure happened where it was meant to');
         $this->assertSame(0, Cell::count(), 'the cells written before the failure were rolled back with it');
     }
 

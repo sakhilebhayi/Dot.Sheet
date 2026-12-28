@@ -133,6 +133,9 @@ jobs:
         run: |
           for round in 1 2 3 4 5 6; do DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/sheet-race.php || bad=1; done
           [ -z "${bad:-}" ]
+      - name: Six people do the same thing at once
+        if: ${{ !cancelled() }}
+        run: DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/together-race.php
       - name: The set-up can be undone and made again
         if: ${{ !cancelled() }}
         env:

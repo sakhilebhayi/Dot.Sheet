@@ -21,7 +21,8 @@ class RunBackupCommand extends Command
 
     protected $description = 'Create a timestamped backup scaffold for database and storage files';
 
-    private bool $databaseCopied = true;
+    /** Whether this run should have copied the database and did not. */
+    private bool $databaseMissing = false;
 
     public function handle(): int
     {
@@ -48,9 +49,15 @@ class RunBackupCommand extends Command
         $this->pruneOldBackups($backupRoot, $retentionDays);
 
         $this->newLine();
-        $this->databaseCopied ? $this->info('Backup process complete.') : $this->error('The backup has NO copy of the database.');
+        if ($this->databaseMissing) {
+            $this->error('This backup has NO copy of the database.');
 
-        return $this->databaseCopied ? self::SUCCESS : self::FAILURE;
+            return self::FAILURE;
+        }
+
+        $this->info('Backup process complete.');
+
+        return self::SUCCESS;
     }
 
     private function backupStorageFiles(string $backupPath): void
@@ -87,7 +94,8 @@ class RunBackupCommand extends Command
         $connection = config("database.connections.{$connectionName}");
 
         if (! is_array($connection)) {
-            $this->warn('Database connection configuration not found. Skipping DB backup.');
+            $this->databaseMissing = true;
+            $this->error('Database backup failed: the connection has no settings.');
 
             return;
         }
@@ -100,11 +108,13 @@ class RunBackupCommand extends Command
                 'mysql', 'mariadb' => $this->runMariadbDump($connection, $backupPath),
                 'pgsql' => $this->runPgsqlDump($connection, $sqlPath),
                 'sqlite' => $this->copySqliteFile($connection, $backupPath),
-                default => $this->warn("Unsupported database driver [{$driver}] for automatic dump. Skipping DB backup."),
+                default => throw new RuntimeException("there is no copy method for the database driver [{$driver}]."),
             };
         } catch (Throwable $e) {
+            $this->databaseMissing = true;
             $this->error('Database backup failed: '.$e->getMessage());
-            $this->databaseCopied = false;
+            // Half a copy must not be taken for a whole one.
+            File::delete([$sqlPath, $sqlPath.'.gz', $backupPath.DIRECTORY_SEPARATOR.'database.sqlite']);
         }
     }
 
@@ -140,9 +150,7 @@ class RunBackupCommand extends Command
         $port = (string) ($connection['port'] ?? '5432');
 
         if ($database === '' || $username === '') {
-            $this->warn('PostgreSQL credentials are incomplete. Skipping DB backup.');
-
-            return;
+            throw new RuntimeException('the PostgreSQL credentials are incomplete.');
         }
 
         $command = [
@@ -169,9 +177,7 @@ class RunBackupCommand extends Command
         $databasePath = (string) ($connection['database'] ?? '');
 
         if ($databasePath === '') {
-            $this->warn('SQLite database path is missing. Skipping DB backup.');
-
-            return;
+            throw new RuntimeException('the SQLite database path is missing.');
         }
 
         if (! Str::startsWith($databasePath, ['/'])) {
@@ -179,9 +185,7 @@ class RunBackupCommand extends Command
         }
 
         if (! File::exists($databasePath)) {
-            $this->warn('SQLite database file not found. Skipping DB backup.');
-
-            return;
+            throw new RuntimeException('the SQLite database file was not found.');
         }
 
         $target = $backupPath.DIRECTORY_SEPARATOR.'database.sqlite';

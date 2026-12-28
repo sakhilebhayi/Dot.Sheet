@@ -80,6 +80,11 @@ export class Approval {
         this.said.textContent = processStep
             ? `${said} This workbook is a step of a business process in InfoDot${processStep.context ? `: ${processStep.context}` : ''}. Marking it final or approving it ticks that step there.`
             : said;
+        if (processStep?.help) {
+            const help = make('a', '', 'Help with this step');
+            Object.assign(help, { href: processStep.help, target: '_blank', rel: 'noopener' });
+            this.said.append(' ', help);
+        }
         this.note.hidden = deeds.length === 0;
         deeds[0]?.classList.add('button');
         this.deeds.replaceChildren(...deeds);

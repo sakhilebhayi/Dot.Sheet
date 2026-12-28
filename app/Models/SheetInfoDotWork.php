@@ -29,6 +29,21 @@ class SheetInfoDotWork extends Model
     protected $guarded = ['id'];
 
     /**
+     * Where InfoDot explains this step: only a step InfoDot sent, on the site its own link leads to. InfoDot decides there who
+     * may read it; nothing about the work goes along.
+     */
+    public function stepHelpUrl(): ?string
+    {
+        if (preg_match('/^infodot:process-step:([0-9a-f-]{36})$/', (string) $this->source, $step) !== 1) {
+            return null;
+        }
+
+        $site = parse_url((string) $this->link);
+
+        return is_array($site) && ($site['scheme'] ?? null) === 'https' && isset($site['host']) ? 'https://'.$site['host'].'/steps/'.$step[1].'/help' : null;
+    }
+
+    /**
      * Tell InfoDot where the step behind this workbook stands, straight after the response. The rows are found now,
      * because a deleted workbook's rows lose their spreadsheet_id. A failure is left for InfoDot's own check.
      */

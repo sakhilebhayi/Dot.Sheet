@@ -200,8 +200,7 @@ class Recalculator
             return false;
         }
 
-        DB::transaction(function () use ($spreadsheetId, $sheetTabId) {
-            StructureVersion::takeTurn($spreadsheetId);
+        StructureVersion::inTurn($spreadsheetId, function () use ($spreadsheetId, $sheetTabId) {
             // Whoever had the turn before may have done it.
             if (SheetTab::whereKey($sheetTabId)->whereNull('formulas_built_at')->exists()) {
                 $this->rebuildTab($spreadsheetId, $sheetTabId);

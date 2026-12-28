@@ -621,7 +621,7 @@ class GridController extends Controller
         $tab = null;
         $busy = false;
         WriteLock::guard(function () use ($spreadsheet, $sheets, $name, &$tab) {
-            $tab = DB::transaction(fn () => $sheets->add($spreadsheet, $name));
+            $tab = $sheets->add($spreadsheet, $name);
         }, function () use (&$busy) {
             $busy = true;
         });
@@ -1075,8 +1075,7 @@ class GridController extends Controller
             : ($action === 'insert' ? $service->insertColumn(...) : $service->deleteColumn(...));
 
         try {
-            DB::transaction(function () use ($change, $spreadsheet, $sheetTab, $at, $count, $version) {
-                StructureVersion::takeTurn($spreadsheet->id);
+            StructureVersion::inTurn($spreadsheet->id, function () use ($change, $spreadsheet, $sheetTab, $at, $count, $version) {
                 for ($done = 0; $done < $count; $done++) {
                     $change($spreadsheet->id, $sheetTab->id, $at, $version + $done);
                 }

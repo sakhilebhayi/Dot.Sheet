@@ -173,8 +173,7 @@ class SheetStructureService
     protected function inShortTransaction(int $spreadsheetId, int $sheetTabId, ?int $expectedVersion, callable $work): void
     {
         try {
-            DB::transaction(function () use ($spreadsheetId, $sheetTabId, $expectedVersion, $work) {
-                StructureVersion::takeTurn($spreadsheetId);
+            StructureVersion::inTurn($spreadsheetId, function () use ($spreadsheetId, $sheetTabId, $expectedVersion, $work) {
                 $this->deadline = microtime(true) + $this->timeLimit;
                 // Checked again under the lock: a batch may have started since the check before it.
                 $this->refuseWhenABatchIsRunning($spreadsheetId);

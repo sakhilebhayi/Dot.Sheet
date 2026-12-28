@@ -56,18 +56,18 @@ class WorkbookSheets
 
     public function add(Spreadsheet $spreadsheet, ?string $name): SheetTab
     {
-        StructureVersion::takeTurn($spreadsheet->id);
-        $tabs = $spreadsheet->sheetTabs();
-        $tab = SheetTab::create([
-            'spreadsheet_id' => $spreadsheet->id,
-            'name' => $name ?? $this->freeName($spreadsheet->id),
-            'sort_order' => (int) $tabs->max('sort_order') + 1,
-        ]);
+        return StructureVersion::inTurn($spreadsheet->id, function () use ($spreadsheet, $name) {
+            $tab = SheetTab::create([
+                'spreadsheet_id' => $spreadsheet->id,
+                'name' => $name ?? $this->freeName($spreadsheet->id),
+                'sort_order' => (int) $spreadsheet->sheetTabs()->max('sort_order') + 1,
+            ]);
 
-        // A formula that named this sheet before it existed answered #REF!: it can be worked out now.
-        $this->recalculator->markWorkbookStale($spreadsheet->id);
+            // A formula that named this sheet before it existed answered #REF!: it can be worked out now.
+            $this->recalculator->markWorkbookStale($spreadsheet->id);
 
-        return $tab;
+            return $tab;
+        });
     }
 
     /**
@@ -138,8 +138,7 @@ class WorkbookSheets
      */
     public function setHidden(SheetTab $tab, bool $hidden): void
     {
-        DB::transaction(function () use ($tab, $hidden) {
-            StructureVersion::takeTurn((int) $tab->spreadsheet_id);
+        StructureVersion::inTurn((int) $tab->spreadsheet_id, function () use ($tab, $hidden) {
             if ($hidden && $this->isLastShowing($tab)) {
                 throw new StructureChangeRefused(self::LAST_SHOWING_MESSAGE);
             }
@@ -155,8 +154,7 @@ class WorkbookSheets
      */
     public function reorder(Spreadsheet $spreadsheet, array $order): void
     {
-        DB::transaction(function () use ($spreadsheet, $order) {
-            StructureVersion::takeTurn($spreadsheet->id);
+        StructureVersion::inTurn($spreadsheet->id, function () use ($spreadsheet, $order) {
             $ids = $spreadsheet->sheetTabs()->pluck('id')->map(fn ($id) => (int) $id)->all();
             $given = $order;
             sort($ids);

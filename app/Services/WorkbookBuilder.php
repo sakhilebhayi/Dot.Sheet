@@ -63,7 +63,7 @@ class WorkbookBuilder
             }
 
             return $spreadsheet;
-        });
+        }, StructureVersion::MOST_TRIES);
     }
 
     /**

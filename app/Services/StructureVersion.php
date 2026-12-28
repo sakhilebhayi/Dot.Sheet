@@ -22,7 +22,7 @@ class StructureVersion
 {
     public const STALE_MESSAGE = 'The sheet structure changed elsewhere (rows or columns were inserted, deleted, sorted or restored). The sheet was reloaded; please repeat your change.';
 
-    private const MOST_TRIES = 5;
+    public const MOST_TRIES = 5;
 
     public const TAB_GONE_MESSAGE = 'This tab no longer exists; the sheet was reloaded.';
 

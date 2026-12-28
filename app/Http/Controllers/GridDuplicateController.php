@@ -7,6 +7,7 @@ use App\Models\Spreadsheet;
 use App\Services\DashboardBuilder;
 use App\Services\DashboardRefused;
 use App\Services\DuplicateRefused;
+use App\Services\StructureVersion;
 use App\Services\TemplateCopies;
 use App\Services\TemplateUses;
 use App\Services\WorkbookDuplicates;
@@ -115,7 +116,7 @@ class GridDuplicateController extends Controller
     {
         $made = null;
         WriteLock::guard(function () use ($make, &$made) {
-            $made = DB::transaction($make);
+            $made = DB::transaction($make, StructureVersion::MOST_TRIES);
         }, fn () => null);
 
         return $made;

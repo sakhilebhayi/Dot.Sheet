@@ -9,6 +9,7 @@ use App\Models\SheetInfoDotWork;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\WorkbookApproval;
+use App\Services\StructureVersion;
 use App\Services\TemplateCatalogue;
 use App\Services\WorkbookBuilder;
 use Dot\Connect\Contracts\WorkReceiver;
@@ -106,7 +107,7 @@ class SheetWorkReceiver implements WorkReceiver
                     'link' => $order->link !== null ? Str::limit($order->link, 500, '') : null,
                     'context' => $order->context !== null ? Str::limit($order->context, 255, '') : null,
                 ]);
-            });
+            }, StructureVersion::MOST_TRIES);
         } catch (UniqueConstraintViolationException) {
             // The same step arrived twice at once: the other request made the workbook. This one's is rolled back.
             $work = SheetInfoDotWork::where('source', $order->source)->firstOrFail();

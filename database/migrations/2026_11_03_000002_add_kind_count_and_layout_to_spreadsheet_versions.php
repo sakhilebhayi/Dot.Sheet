@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\IndexDropper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -36,8 +37,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        IndexDropper::dropKeepingForeignKeys('spreadsheet_versions', 'spreadsheet_versions_sheet_tab_id_kind_created_at_index');
         Schema::table('spreadsheet_versions', function (Blueprint $table) {
-            $table->dropIndex(['sheet_tab_id', 'kind', 'created_at']);
             $table->dropColumn(['kind', 'cell_count', 'layout']);
         });
     }

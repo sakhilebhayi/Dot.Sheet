@@ -37,9 +37,12 @@ return new class extends Migration
             DB::table('cells')->where('spreadsheet_id', $spreadsheet->id)->update(['sheet_tab_id' => $tabId]);
         });
 
+        // The new one first: MariaDB needs an index behind the workbook's foreign key at every moment.
+        Schema::table('cells', function (Blueprint $table) {
+            $table->unique(['spreadsheet_id', 'sheet_tab_id', 'row_index', 'col_index']);
+        });
         Schema::table('cells', function (Blueprint $table) {
             $table->dropUnique(['spreadsheet_id', 'row_index', 'col_index']);
-            $table->unique(['spreadsheet_id', 'sheet_tab_id', 'row_index', 'col_index']);
         });
     }
 
@@ -49,8 +52,10 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('cells', function (Blueprint $table) {
-            $table->dropUnique(['spreadsheet_id', 'sheet_tab_id', 'row_index', 'col_index']);
             $table->unique(['spreadsheet_id', 'row_index', 'col_index']);
+        });
+        Schema::table('cells', function (Blueprint $table) {
+            $table->dropUnique(['spreadsheet_id', 'sheet_tab_id', 'row_index', 'col_index']);
             $table->dropConstrainedForeignId('sheet_tab_id');
         });
     }

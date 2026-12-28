@@ -121,6 +121,11 @@ jobs:
           echo "SQLite:  $A"; echo "MariaDB: $B"; [ "$A" = "$B" ]
           docker exec mariadb mariadb -h127.0.0.1 -uroot -N -e "select table_name, engine, table_collation from information_schema.tables where table_schema = 'sheet' and (engine <> 'InnoDB' or table_collation <> 'utf8mb4_unicode_ci')" | tee odd.txt
           [ ! -s odd.txt ]
+      - name: Six people type, insert rows and add sheets at once
+        if: ${{ !cancelled() }}
+        run: |
+          for round in 1 2 3; do DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/sheet-race.php || bad=1; done
+          [ -z "${bad:-}" ]
       - name: The set-up can be undone and made again
         if: ${{ !cancelled() }}
         env:

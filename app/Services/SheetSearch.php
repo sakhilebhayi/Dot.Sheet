@@ -77,12 +77,13 @@ class SheetSearch
      */
     private function candidates(array $tabs, string $query): iterable
     {
-        $like = '%'.addcslashes($query, '%_\\').'%';
+        // Not the usual backslash: MariaDB reads it inside the quotes and refuses the search.
+        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query).'%';
 
         return DB::table('cells')->whereIn('sheet_tab_id', $tabs)
-            ->where(fn ($q) => $q->whereRaw("raw_value LIKE ? ESCAPE '\\'", [$like])
-                ->orWhereRaw("formula LIKE ? ESCAPE '\\'", [$like])
-                ->orWhereRaw("computed_value LIKE ? ESCAPE '\\'", [$like]))
+            ->where(fn ($q) => $q->whereRaw("raw_value LIKE ? ESCAPE '!'", [$like])
+                ->orWhereRaw("formula LIKE ? ESCAPE '!'", [$like])
+                ->orWhereRaw("computed_value LIKE ? ESCAPE '!'", [$like]))
             ->orderBy('sheet_tab_id')->orderBy('row_index')->orderBy('col_index')
             ->select('sheet_tab_id', 'row_index', 'col_index', 'raw_value', 'computed_value', 'formula', 'spill_row')
             ->cursor();

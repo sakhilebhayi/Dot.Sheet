@@ -66,6 +66,8 @@ return [
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             // The application keeps every time in UTC, whatever clock the server keeps.
             'timezone' => '+00:00',
+            // Each read sees what is saved by then, as it does on SQLite once a change has its turn; and two workbooks never wait for each other.
+            'isolation_level' => 'READ COMMITTED',
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
@@ -88,6 +90,8 @@ return [
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             // The application keeps every time in UTC, whatever clock the server keeps.
             'timezone' => '+00:00',
+            // Each read sees what is saved by then, as it does on SQLite once a change has its turn; and two workbooks never wait for each other.
+            'isolation_level' => 'READ COMMITTED',
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,

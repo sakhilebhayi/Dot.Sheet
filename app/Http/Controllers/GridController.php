@@ -1076,6 +1076,7 @@ class GridController extends Controller
 
         try {
             DB::transaction(function () use ($change, $spreadsheet, $sheetTab, $at, $count, $version) {
+                StructureVersion::takeTurn($spreadsheet->id);
                 for ($done = 0; $done < $count; $done++) {
                     $change($spreadsheet->id, $sheetTab->id, $at, $version + $done);
                 }

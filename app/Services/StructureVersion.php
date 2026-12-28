@@ -37,6 +37,15 @@ class StructureVersion
     }
 
     /**
+     * Wait for this workbook's turn. Call it first in a transaction that changes the workbook, before anything is read: SQLite makes every writer
+     * wait at the start by itself, MariaDB only where a row is locked.
+     */
+    public static function takeTurn(int $spreadsheetId): void
+    {
+        self::current($spreadsheetId, lock: true);
+    }
+
+    /**
      * Run $write in one transaction that first compares the version the caller loaded with the stored
      * one under the write lock. False (nothing written) when they differ.
      */

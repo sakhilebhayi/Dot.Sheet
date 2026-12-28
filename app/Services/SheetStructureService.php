@@ -174,6 +174,7 @@ class SheetStructureService
     {
         try {
             DB::transaction(function () use ($spreadsheetId, $sheetTabId, $expectedVersion, $work) {
+                StructureVersion::takeTurn($spreadsheetId);
                 $this->deadline = microtime(true) + $this->timeLimit;
                 // Checked again under the lock: a batch may have started since the check before it.
                 $this->refuseWhenABatchIsRunning($spreadsheetId);

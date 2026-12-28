@@ -404,7 +404,7 @@ jobs:
             if [ -n "$v" ] && printf '%s' "$v" | grep -qE "$3"; then echo "::warning::$1=$v in the production .env: $2"; fi
           }
           v="$(env_val DB_CONNECTION)"
-          if [ -n "$v" ] && [ "$v" != "sqlite" ]; then echo "::warning::DB_CONNECTION=$v in the production .env: production is SQLite; set DB_CONNECTION=sqlite."; fi
+          if [ -n "$v" ] && ! printf '%s' "$v" | grep -qE '^(sqlite|mysql|mariadb)$'; then echo "::warning::DB_CONNECTION=$v in the production .env: this deploy knows SQLite and MariaDB only; set the one that holds the data."; fi
           warn_unless BROADCAST_CONNECTION "there is no websocket server on this host; set BROADCAST_CONNECTION=null." '^(reverb|pusher|ably)$'
           warn_unless QUEUE_CONNECTION "cron runs queue:work against the database queue; sync runs jobs in the web request and redis is not installed. Set QUEUE_CONNECTION=database." '^(sync|redis)$'
           warn_unless SESSION_DRIVER "there is no Redis on this host; set SESSION_DRIVER=database." '^redis$'
@@ -445,6 +445,16 @@ jobs:
 
           # ---- database
           echo "== Pending migrations:"
+          # The rollback copy holds a SQLite file, not a MariaDB database: that gets its own checked copy here, with the site down and before
+          # anything changes in it. A copy that cannot be made stops the deploy.
+          case "$(env_val DB_CONNECTION)" in
+            mysql|mariadb)
+              DBCOPY="$HOME/dot-sheet-db-$MODE-$STAMP.sql.gz"
+              TABLES="$(DEPLOY_PATH="$DEPLOY_PATH" OUT="$DBCOPY" $PHP scripts/deploy/mariadb-copy.php)"
+              ls -1t "$HOME"/dot-sheet-db-*.sql.gz | tail -n +4 | xargs -r rm -f
+              echo "== Database copy: $DBCOPY ($(du -h "$DBCOPY" | cut -f1), $TABLES tables, read back to the end)"
+              ;;
+          esac
           $PHP artisan migrate:status --pending 2>&1 | tail -25 || true
           if [ "$MIGRATE" = "yes" ]; then
             $PHP artisan migrate --force

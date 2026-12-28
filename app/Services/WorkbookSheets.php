@@ -56,6 +56,7 @@ class WorkbookSheets
 
     public function add(Spreadsheet $spreadsheet, ?string $name): SheetTab
     {
+        StructureVersion::takeTurn($spreadsheet->id);
         $tabs = $spreadsheet->sheetTabs();
         $tab = SheetTab::create([
             'spreadsheet_id' => $spreadsheet->id,
@@ -137,11 +138,14 @@ class WorkbookSheets
      */
     public function setHidden(SheetTab $tab, bool $hidden): void
     {
-        if ($hidden && $this->isLastShowing($tab)) {
-            throw new StructureChangeRefused(self::LAST_SHOWING_MESSAGE);
-        }
+        DB::transaction(function () use ($tab, $hidden) {
+            StructureVersion::takeTurn((int) $tab->spreadsheet_id);
+            if ($hidden && $this->isLastShowing($tab)) {
+                throw new StructureChangeRefused(self::LAST_SHOWING_MESSAGE);
+            }
 
-        $tab->update(['hidden' => $hidden]);
+            $tab->update(['hidden' => $hidden]);
+        });
     }
 
     /**
@@ -151,15 +155,16 @@ class WorkbookSheets
      */
     public function reorder(Spreadsheet $spreadsheet, array $order): void
     {
-        $ids = $spreadsheet->sheetTabs()->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $given = $order;
-        sort($ids);
-        sort($given);
-        if ($ids !== $given) {
-            throw new StructureChangeRefused('The sheets changed while you were moving this one. Reload and try again.');
-        }
+        DB::transaction(function () use ($spreadsheet, $order) {
+            StructureVersion::takeTurn($spreadsheet->id);
+            $ids = $spreadsheet->sheetTabs()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $given = $order;
+            sort($ids);
+            sort($given);
+            if ($ids !== $given) {
+                throw new StructureChangeRefused('The sheets changed while you were moving this one. Reload and try again.');
+            }
 
-        DB::transaction(function () use ($order) {
             foreach ($order as $position => $id) {
                 SheetTab::whereKey($id)->update(['sort_order' => $position]);
             }

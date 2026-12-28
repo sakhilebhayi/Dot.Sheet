@@ -152,6 +152,11 @@ jobs:
           sql -e "drop database sheet; create database sheet"
           if php artisan migrate:status >/dev/null 2>&1; then echo "::error::the database was not lost"; exit 1; fi
           gunzip -c "$COPY" | sql sheet
+          # The nightly copy, made by the application itself, is as whole as the deploy's.
+          php artisan ops:backup --skip-files | grep database.sql.gz
+          DAILY="$(ls storage/app/backups/*/database.sql.gz)"
+          diff <(gunzip -c "$COPY" | grep -v '^-- Dump completed') <(gunzip -c "$DAILY" | grep -v '^-- Dump completed') && echo "RESTORED: the nightly copy equals the deploy's"
+          if DB_PASSWORD=wrong DB_USERNAME=nobody php artisan ops:backup --skip-files; then echo "::error::a failed backup was called a success"; exit 1; fi
           sums > after.txt; keys > keys-after.txt
           diff before.txt after.txt && diff keys-before.txt keys-after.txt
           echo "RESTORED: $(wc -l < after.txt) tables the same, $(cat keys-after.txt) references"

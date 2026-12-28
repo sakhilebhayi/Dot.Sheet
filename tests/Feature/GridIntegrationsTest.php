@@ -66,9 +66,20 @@ class GridIntegrationsTest extends TestCase
         $this->assertSame(self::COMPANY, $row->payload['company_uuid']);
         $this->assertSame('sheet', $row->payload['platform']);
         $this->assertSame(['email' => $this->owner->email], $row->payload['recipient']);
+        $this->assertArrayNotHasKey('user_uuid', $row->payload['recipient'], 'no uuid is invented for a person InfoDot never linked');
         $this->assertSame(['business_name', 'workbook_name', 'title', 'url'], array_keys($row->payload['data']));
         $this->assertStringStartsWith('https://', $row->payload['data']['url']);
         $this->assertStringNotContainsString('secret words', json_encode($row->payload));
+    }
+
+    public function test_the_persons_infodot_uuid_is_sent_so_notify_can_confirm_membership(): void
+    {
+        $this->owner->forceFill(['infodot_user_uuid' => '9b2f6c1e-3d4a-4b5c-8d6e-7f8091a2b3c4'])->save();
+
+        $this->owner->notify($this->mention());
+
+        $row = IntegrationDelivery::where('integration', 'notify')->sole();
+        $this->assertSame(['email' => $this->owner->email, 'user_uuid' => '9b2f6c1e-3d4a-4b5c-8d6e-7f8091a2b3c4'], $row->payload['recipient']);
     }
 
     public function test_someone_is_never_told_twice(): void

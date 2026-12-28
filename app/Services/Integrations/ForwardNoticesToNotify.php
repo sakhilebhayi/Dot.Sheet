@@ -58,7 +58,9 @@ final class ForwardNoticesToNotify
             'platform' => (string) config('services.notify.platform'),
             'company_uuid' => (string) $team->infodot_team_uuid,
             'event' => $name,
-            'recipient' => ['email' => $recipient->email],
+            // Dot.Notify sends a notice outside its catalogue's "any" audience only to someone in the company; the
+            // person's InfoDot uuid lets Notify confirm that with InfoDot even when they have never opened Notify.
+            'recipient' => array_filter(['email' => $recipient->email, 'user_uuid' => $recipient->infodot_user_uuid ?: null]),
             'data' => [
                 'business_name' => (string) $team->name,
                 'workbook_name' => (string) $spreadsheet->name,

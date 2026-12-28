@@ -55,8 +55,8 @@
 .starts span { color: var(--soft); }
 .starts small { color: var(--soft); font-size: 12px; }
 .start-line { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-top: 8px; }
-.start-line input { flex: 1 1 240px; min-width: 0; padding: 10px 0; border: 0; border-bottom: 1.5px solid var(--ink); background: none; color: inherit; font: inherit; }
-.start-line input:focus { border-bottom-color: var(--thread); outline: 0; }
+.start-line input:not(.dsr-filter) { flex: 1 1 240px; min-width: 0; padding: 10px 0; border: 0; border-bottom: 1.5px solid var(--ink); background: none; color: inherit; font: inherit; }
+.start-line input:not(.dsr-filter):focus { border-bottom-color: var(--thread); outline: 0; }
 .start-said { margin: 12px 0 0; }
 .form { max-width: none; }
 .form > div { padding-block: 3px; }
@@ -86,7 +86,8 @@
 .start-peek:hover { color: var(--thread); text-decoration-color: currentColor; }
 .start-peek:focus-visible { outline: 2px solid var(--thread); outline-offset: 2px; }
 .start-find[hidden] { display: none; }
-.start-find input { flex-basis: 100%; }
+/* "Find a template" is the Dot search pill (.dsr-filter), on its own line and no wider than a search wants to be. */
+.start-find input { flex: 1 1 100%; min-width: 0; max-width: 560px; }
 .start-find + .start-said:empty { display: none; }
 
 /* T5: the template preview. The blueprint laid out on the same dot-grid paper a workbook opens on. */

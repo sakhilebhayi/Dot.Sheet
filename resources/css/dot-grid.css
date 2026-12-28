@@ -214,10 +214,11 @@ button.where:hover { translate: 0 -1px; }
 .dock-note { margin: 0 0 10px; color: var(--soft); line-height: 1.45; }
 /* The library's status line takes no room when it has nothing to say. */
 #library-state:empty { display: none; }
+/* "Find a file" is the Dot search pill (.dsr-filter); the ruled-field rules below leave it alone. */
 .dock-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; margin-bottom: 12px; }
 .dock-form label { grid-column: 1 / -1; color: var(--soft); font-size: 12px; font-weight: 500; }
-.dock-form input { min-width: 0; padding: 6px 0; border: 0; border-bottom: 1.5px solid var(--ink); background: none; outline: none; }
-.dock-form input:focus { border-bottom-color: var(--thread); }
+.dock-form input:not(.dsr-filter) { min-width: 0; padding: 6px 0; border: 0; border-bottom: 1.5px solid var(--ink); background: none; outline: none; }
+.dock-form input:not(.dsr-filter):focus { border-bottom-color: var(--thread); }
 .dock-list { flex: 1; min-height: 0; padding-right: 4px; overflow: auto; overscroll-behavior: contain; scrollbar-color: var(--faint) transparent; }
 /* Charts need more room than words. Marks and colours are set in resources/js/grid/charts.js. */
 #charts { width: 420px; }
@@ -271,8 +272,8 @@ button.where:hover { translate: 0 -1px; }
 .formula-help .help-call { margin: 0; padding: 4px 8px 0; font-variant-numeric: tabular-nums; }
 .formula-help .help-call span { overflow: visible; color: var(--soft); white-space: normal; }
 .formula-help .help-says { margin: 0; padding: 0 8px 4px; color: var(--soft); }
-.assistant-search { margin: 0 16px 8px; padding: 8px 0; border: 0; border-bottom: 1.5px solid var(--ink); background: none; color: inherit; font: inherit; }
-.assistant-search:focus { border-bottom-color: var(--thread); outline: 0; }
+/* Finding a function is the Dot search pill (dot-ui .dsr-filter; owner, 2026-12-15: every search box looks like the header's). */
+.assistant-search { width: calc(100% - 32px); margin: 0 16px 8px; }
 .assistant-list { flex: 1; min-height: 0; margin: 0; padding: 0 8px 12px; overflow: auto; list-style: none; }
 .assistant-list .assistant-group { padding: 12px 8px 2px; color: var(--soft); font-size: 12px; font-weight: 500; }
 .assistant-list button { display: grid; gap: 1px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

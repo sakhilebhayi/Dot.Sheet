@@ -27,10 +27,6 @@
     --dsr-text: var(--ink);
     --dsr-text-2: var(--ink);
     --dsr-text-3: var(--soft);
-    --dsr-filter-h: 44px;
-    --dsr-filter-bg: var(--raised);
-    --dsr-filter-border: var(--faint);
-    --dsr-filter-border-focus: var(--thread);
 }
 .dh .dsw, .dsw {
     --dsw-btn-ink: var(--ink);

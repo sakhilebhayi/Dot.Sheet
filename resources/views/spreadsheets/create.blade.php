@@ -158,7 +158,7 @@
             <p>Working formulas, allowed values and summaries, ready for your figures. Nothing in them is made up.</p>
             <div class="start-line start-find" data-template-find hidden>
                 <label class="sr" for="template-find">Find a template</label>
-                <input id="template-find" type="search" maxlength="80" autocomplete="off" placeholder="Find a template, such as stock or leave" aria-describedby="template-find-said">
+                <input id="template-find" type="search" class="dsr-filter" maxlength="80" autocomplete="off" placeholder="Find a template, such as stock or leave" aria-describedby="template-find-said">
             </div>
             <p class="start-said" id="template-find-said" role="status" aria-live="polite"></p>
             @foreach ($groups as $group => $templates)

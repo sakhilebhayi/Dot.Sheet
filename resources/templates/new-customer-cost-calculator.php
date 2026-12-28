@@ -1,0 +1,73 @@
+<?php
+
+$money = ['number_format' => 'currency'];
+$bold = ['bold' => true];
+
+return [
+    'key' => 'new-customer-cost-calculator',
+    'title' => 'New customer cost calculator',
+    'group' => 'Business',
+    'summary' => 'What each way of finding customers costs you in money and hours, what one new customer costs, and what is left after that.',
+    'words' => ['customer', 'customers', 'cost', 'calculator', 'acquisition', 'marketing', 'hours', 'spend', 'profit', 'compare', 'ways', 'leads'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-28',
+        'review_due_on' => '2027-12-28',
+        'jurisdiction' => 'any',
+        'qa_status' => 'tested',
+        'processes' => ['getting-found-on-google-maps', 'networking-to-find-customers', 'visiting-businesses-to-sell', 'asking-permission-to-send-marketing-messages'],
+        'stages' => ['grow'],
+        'notice' => null,
+        'sample_data' => false,
+    ],
+    'sheets' => [
+        [
+            'name' => 'Ways',
+            'color' => 'purple',
+            'frozen_rows' => 1,
+            'frozen_cols' => 1,
+            'table' => ['rows' => 100, 'columns' => [
+                ['heading' => 'Way of finding customers', 'width' => 230],
+                ['heading' => 'From', 'width' => 110, 'format' => ['number_format' => 'date']],
+                ['heading' => 'To', 'width' => 110, 'format' => ['number_format' => 'date']],
+                ['heading' => 'Money spent', 'width' => 120, 'format' => $money],
+                ['heading' => 'Hours spent', 'width' => 110, 'allowed' => ['min' => 0]],
+                ['heading' => 'People reached', 'width' => 140, 'allowed' => ['min' => 0]],
+                ['heading' => 'New customers', 'width' => 140, 'allowed' => ['min' => 0]],
+                ['heading' => 'Sales to them', 'width' => 130, 'format' => $money],
+                ['heading' => 'Cost of doing that work', 'width' => 195, 'format' => $money],
+                ['heading' => 'Money and hours together', 'width' => 205, 'formula' => '=IF(AND(D{r}="",E{r}=""),"",IF(AND(E{r}<>"",\'Your hour\'!B5=""),"Fill in your hour",SUM(D{r})+SUM(E{r})*SUM(\'Your hour\'!B5)))', 'format' => $money],
+                ['heading' => 'Cost of each new customer', 'width' => 210, 'formula' => '=IF(OR(NOT(ISNUMBER(J{r})),G{r}="",G{r}=0),"",J{r}/G{r})', 'format' => $money],
+                ['heading' => 'Left over', 'width' => 130, 'formula' => '=IF(OR(NOT(ISNUMBER(J{r})),H{r}="",I{r}=""),"",H{r}-I{r}-J{r})', 'format' => $money],
+                ['heading' => 'What you learnt', 'width' => 260],
+            ]],
+            'rules' => [['column' => 'L', 'operator' => '<', 'value' => '0', 'color' => '#F7E0DA']],
+        ],
+        [
+            'name' => 'Your hour',
+            'color' => 'green',
+            'widths' => ['A' => 330, 'B' => 150],
+            'cells' => [
+                'A1' => ['v' => '{{ company_name }}', 'x' => ['bold' => true, 'font_size' => 16]],
+                'A2' => ['v' => 'New customer cost calculator', 'x' => $bold],
+                'A3' => 'Your hours cost money too. Write what an hour of your time is worth, such as what you would pay somebody to do it.',
+                'A5' => ['v' => 'What one hour is worth', 'x' => $bold],
+                'B5' => ['v' => '', 'x' => $money],
+                'A7' => ['v' => 'All ways together', 'x' => $bold],
+                'A8' => 'Money spent',
+                'B8' => ['v' => '=SUM(Ways!D2:D101)', 'x' => $money],
+                'A9' => 'Hours spent',
+                'B9' => '=SUM(Ways!E2:E101)',
+                'A10' => 'New customers',
+                'B10' => '=SUM(Ways!G2:G101)',
+                'A11' => 'Money and hours together',
+                'B11' => ['v' => '=IF(AND(B9>0,B5=""),"Fill in your hour",B8+B9*SUM(B5))', 'x' => $money],
+                'A12' => ['v' => 'Cost of each new customer', 'x' => $bold],
+                'B12' => ['v' => '=IF(OR(B10=0,NOT(ISNUMBER(B11))),"",B11/B10)', 'x' => ['bold' => true, ...$money]],
+                'A14' => 'A way with only one or two new customers cannot be judged yet. Compare ways over the same number of weeks.',
+            ],
+        ],
+    ],
+];

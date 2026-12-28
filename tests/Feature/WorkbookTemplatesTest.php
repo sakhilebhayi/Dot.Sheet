@@ -28,7 +28,9 @@ class WorkbookTemplatesTest extends TestCase
     private const NEW_TEMPLATES = ['customer-register', 'supplier-register', 'procurement-tracker', 'performance-dashboard', 'risk-register',
         'fixed-asset-register', 'start-up-costs', 'monthly-budget', 'employee-register',
         // T6 of the connected template library.
-        'marketing-tracker', 'stock-movement-log', 'income-and-expense-register'];
+        'marketing-tracker', 'stock-movement-log', 'income-and-expense-register',
+        // Customer acquisition C5.
+        'lead-sheet', 'new-customer-cost-calculator'];
 
     private User $owner;
 
@@ -194,7 +196,8 @@ class WorkbookTemplatesTest extends TestCase
             $this->assertNotEmpty($formulas);
             foreach ($formulas as $formula) {
                 preg_match_all('/([A-Z][A-Z0-9.]*)\(/', (string) preg_replace('/"[^"]*"/', '', $formula), $m);
-                foreach ($m[1] as $function) {
+                // TODAY works and is explained, but the help lists only functions whose example always gives the same answer.
+                foreach (array_diff($m[1], ['TODAY']) as $function) {
                     $this->assertNotNull(FunctionCatalogue::find($function), "{$key}: {$function} in {$formula}");
                 }
             }
@@ -651,6 +654,61 @@ class WorkbookTemplatesTest extends TestCase
         $headings = Cell::where('sheet_tab_id', $employees->id)->where('row_index', 0)->pluck('raw_value')->implode(' | ');
         $this->assertDoesNotMatchRegularExpression('/\bID\b|identity|passport|race|health|medical|disab|religio|gender|birth|salary|bank/i', $headings);
         $this->assertSame('A starting point, not legal advice.', app(TemplateCatalogue::class)->find('employee-register')['standard']['notice']);
+    }
+
+    public function test_the_lead_sheet_says_who_may_get_marketing_and_what_is_late(): void
+    {
+        $spreadsheet = $this->make('lead-sheet');
+        $leads = $this->tab($spreadsheet, 'Leads');
+        $past = (string) $this->serial('2026-01-05');
+        $this->fillIn($leads, [
+            'A2' => 'Naledi', 'D2' => 'Introduction', 'F2' => 'Agreed to marketing', 'J2' => $past, 'K2' => 'Talking',
+            'A3' => 'Pieter', 'D3' => 'Introduction', 'F3' => 'Customer of ours', 'J3' => $past, 'K3' => 'Bought', 'L3' => '1500',
+            'A4' => 'Zanele', 'D4' => 'Visit', 'F4' => 'Said stop', 'J4' => $past, 'K4' => 'New',
+            'A5' => 'Johan', 'D5' => 'Visit', 'F5' => 'No answer', 'K5' => 'New',
+            'A6' => 'Ayesha', 'F6' => 'They asked us', 'J6' => (string) $this->serial('2099-01-05'), 'K6' => 'Price sent', 'L6' => '900',
+            'A7' => 'Sipho',
+        ]);
+
+        // Asking you a question is not a yes to marketing, and no answer means no.
+        $this->assertSame(['Yes', 'Yes', 'No', 'No', 'Ask first', 'Ask first'], array_map(fn (int $r) => $this->shown($leads, "H{$r}"), range(2, 7)));
+        $this->assertSame(['Late', '', '', '', '', ''], array_map(fn (int $r) => (string) $this->shown($leads, "M{$r}"), range(2, 7)));
+
+        $summary = $this->tab($spreadsheet, 'Summary');
+        $this->assertSame(['2', '1', '1', '1', '0'], array_map(fn (int $r) => $this->shown($summary, "B{$r}"), range(5, 9)));
+        $this->assertSame('1', $this->shown($summary, 'B10'));
+        $this->assertSame('1500', $this->shown($summary, 'B11'), 'a price that was sent is not a sale');
+        $this->assertSame(['2', '2', '2'], array_map(fn (int $r) => $this->shown($summary, "B{$r}"), [14, 15, 16]));
+        $this->assertSame(['2', '1', '1500'], array_map(fn (string $c) => $this->shown($summary, "{$c}20"), ['B', 'C', 'D']));
+        $this->assertSame('2', $this->shown($summary, 'B27'), 'visits');
+    }
+
+    public function test_the_new_customer_cost_calculator_counts_hours_and_never_guesses(): void
+    {
+        $spreadsheet = $this->make('new-customer-cost-calculator');
+        $ways = $this->tab($spreadsheet, 'Ways');
+        $hour = $this->tab($spreadsheet, 'Your hour');
+        $this->fillIn($ways, [
+            'A2' => 'Visits', 'D2' => '300', 'E2' => '10', 'G2' => '2', 'H2' => '5000', 'I2' => '2000',
+            'A3' => 'Flyers', 'D3' => '800', 'G3' => '0', 'H3' => '0', 'I3' => '0',
+            'A4' => 'Introductions', 'E4' => '4', 'G4' => '1',
+        ]);
+
+        $this->assertSame('Fill in your hour', $this->shown($ways, 'J2'), 'hours without a worth are not counted as nothing');
+        $this->assertSame('', (string) $this->shown($ways, 'K2'));
+        $this->assertSame('800', $this->shown($ways, 'J3'), 'no hours: the money alone');
+        $this->assertSame('Fill in your hour', $this->shown($hour, 'B11'));
+
+        $this->fillIn($hour, ['B5' => '150']);
+        $this->assertSame('1800', $this->shown($ways, 'J2'));
+        $this->assertSame('900', $this->shown($ways, 'K2'));
+        $this->assertSame('1200', $this->shown($ways, 'L2'));
+        $this->assertSame('', (string) $this->shown($ways, 'K3'), 'no customers yet: no cost for each, not an error');
+        $this->assertSame('-800', $this->shown($ways, 'L3'));
+        $this->assertSame('600', $this->shown($ways, 'K4'));
+        $this->assertSame('', (string) $this->shown($ways, 'L4'), 'sales were not filled in');
+        $this->assertSame('3200', $this->shown($hour, 'B11'));
+        $this->assertEqualsWithDelta(1066.6667, (float) $this->shown($hour, 'B12'), 0.001);
     }
 
     public function test_the_marketing_tracker_works_out_cost_per_customer_return_and_each_channel(): void

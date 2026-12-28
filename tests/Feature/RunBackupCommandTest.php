@@ -118,4 +118,38 @@ class RunBackupCommandTest extends TestCase
         $this->assertSame('ok', $copy->querySingle('pragma integrity_check'));
         $copy->close();
     }
+
+    public function test_a_run_that_could_not_copy_the_database_says_so_and_fails(): void
+    {
+        $damaged = tempnam(sys_get_temp_dir(), 'sheet-damaged-');
+        file_put_contents($damaged, str_repeat('this is not a database ', 500));
+
+        foreach (['/nowhere/live.sqlite' => 'was not found', '' => 'path is missing', $damaged => 'Database backup failed'] as $path => $reason) {
+            config()->set('database.connections.broken', ['driver' => 'sqlite', 'database' => $path]);
+            $this->assertRunFails('broken', $reason);
+        }
+        config()->set('database.connections.broken', ['driver' => 'oracle']);
+        $this->assertRunFails('broken', 'no copy method');
+        $this->assertRunFails('unknown', 'no settings');
+
+        unlink($damaged);
+        $this->assertSame([], glob($this->backupRoot.'/*/database.*') ?: [], 'half a copy must not stay');
+    }
+
+    private function assertRunFails(string $connection, string $reason): void
+    {
+        $own = config('database.default');
+        config()->set('database.default', $connection);
+
+        try {
+            $this->artisan('ops:backup', ['--retention-days' => 14, '--skip-files' => true])
+                ->expectsOutputToContain($reason)
+                ->expectsOutputToContain('NO copy of the database')
+                ->doesntExpectOutputToContain('Backup process complete')
+                ->assertExitCode(1)
+                ->run();
+        } finally {
+            config()->set('database.default', $own);
+        }
+    }
 }

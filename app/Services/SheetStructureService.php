@@ -191,6 +191,10 @@ class SheetStructureService
                 $work();
             });
         } catch (QueryException|\PDOException $e) {
+            // Inside a larger change MariaDB undid all of it: whoever began it has to hear that, to start again.
+            if (DB::transactionLevel() > 0 && str_contains($e->getMessage(), 'Deadlock found')) {
+                throw $e;
+            }
             if (self::isLockTimeout($e)) {
                 throw new StructureChangeRefused(self::BUSY_MESSAGE, 0, $e);
             }

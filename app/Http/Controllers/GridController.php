@@ -43,6 +43,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
+use PDOException;
 
 /**
  * The browser-drawn editor: the page, and the small JSON API it works through. The server stays the
@@ -1084,6 +1085,12 @@ class GridController extends Controller
             return response()->json(['stale' => true, 'message' => $stale->getMessage()], 409);
         } catch (StructureChangeRefused $refused) {
             return response()->json(['message' => $refused->getMessage()], 422);
+        } catch (PDOException $e) {
+            if (! WriteLock::isTimeout($e)) {
+                throw $e;
+            }
+
+            return response()->json(['message' => WriteLock::BUSY_MESSAGE], 503);
         }
 
         return response()->json(['version' => StructureVersion::current($spreadsheet->id), 'undo' => $undo]);

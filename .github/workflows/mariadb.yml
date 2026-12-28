@@ -124,7 +124,7 @@ jobs:
       - name: Six people type, insert rows and add sheets at once
         if: ${{ !cancelled() }}
         run: |
-          for round in 1 2 3; do DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/sheet-race.php || bad=1; done
+          for round in 1 2 3 4 5 6; do DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/sheet-race.php || bad=1; done
           [ -z "${bad:-}" ]
       - name: The set-up can be undone and made again
         if: ${{ !cancelled() }}

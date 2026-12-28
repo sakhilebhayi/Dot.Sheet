@@ -42,7 +42,7 @@ if (($argv[1] ?? '') === 'work') {
             $did['busy']++;
         } elseif ($code >= 400 && $code !== 409) {
             $why = isset($response->exception) ? $response->exception->getMessage() : (string) $response->getContent();
-            $did['errors'][] = "$method ".preg_replace('/\d+/', 'N', $path)." answered $code: ".mb_substr($why, 0, 160);
+            $did['errors'][] = "$method ".preg_replace('/\d+/', 'N', $path)." answered $code: ".preg_replace(['/^.*SQL: /s', '/\d+/'], ['', 'N'], mb_substr($why, 0, 1500));
         }
 
         return [$code, json_decode((string) $response->getContent(), true) ?? []];
@@ -147,7 +147,11 @@ foreach (array_unique($places, SORT_REGULAR) as [$sheet, $tab]) {
 
 $ok = $sum['typed'] === PEOPLE * TURNS && $sum['busy'] + $sum['errors'] + $sum['dead'] + $sum['lost'] + $sum['twice'] + $sum['wrong'] === 0;
 echo $ok ? 'ok   ' : 'FAIL ', PEOPLE, ' people, ', TURNS, " turns each, {$seconds} s: ", json_encode($sum), "\n";
-foreach (array_slice(array_count_values(array_map(fn (string $e) => mb_substr($e, 0, 260), $said)), 0, 8) as $error => $times) {
+foreach (array_slice(array_count_values(array_map(fn (string $e) => mb_substr($e, 0, 330), $said)), 0, 8) as $error => $times) {
     echo "  {$times} x {$error}\n";
+}
+if (! $ok && DB::getDriverName() !== 'sqlite') {
+    preg_match('/LATEST DETECTED DEADLOCK\n-+\n(.*?)\n-+\nTRANSACTIONS/s', DB::select('show engine innodb status')[0]->Status, $last);
+    echo preg_replace('/^ \d+: len.*\n/m', '', $last[1] ?? ''), "\n";
 }
 exit($ok ? 0 : 1);

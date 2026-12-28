@@ -89,11 +89,11 @@ class GridApprovalController extends Controller
 
     private function answer(Spreadsheet $spreadsheet, Request $request): JsonResponse
     {
-        $step = SheetInfoDotWork::where('spreadsheet_id', $spreadsheet->id)->first(['context']);
+        $step = SheetInfoDotWork::where('spreadsheet_id', $spreadsheet->id)->first(['source', 'context', 'link']);
 
         return response()->json($this->approvals->record($spreadsheet->id, (int) $request->user()?->id) + [
             // A workbook made for an InfoDot process step says so, and that finishing it here ticks that step.
-            'process_step' => $step === null ? null : ['context' => $step->context],
+            'process_step' => $step === null ? null : ['context' => $step->context, 'help' => $step->stepHelpUrl()],
         ]);
     }
 }

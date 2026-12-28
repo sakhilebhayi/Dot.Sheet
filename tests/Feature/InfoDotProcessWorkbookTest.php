@@ -156,7 +156,7 @@ class InfoDotProcessWorkbookTest extends TestCase
         $this->send()->assertCreated();
 
         $this->actingAs($this->writer)->getJson("/spreadsheets/{$this->workbook()->id}/approval")->assertOk()
-            ->assertJsonPath('process_step.context', 'Month-end stock take (step 1)');
+            ->assertJsonPath('process_step.context', 'Month-end stock take (step 1)')->assertJsonPath('process_step.help', $this->help());
 
         $this->step($this->writer, 'final')->assertOk()->assertJsonPath('state', 'final');
         app()->terminate();
@@ -254,5 +254,21 @@ class InfoDotProcessWorkbookTest extends TestCase
             ->assertOk()->assertJsonPath("work.{$this->source}.status", 'open');
         $this->withToken($pass)->postJson('/api/connect/v1/work/status', ['company' => '99999999-9999-4999-8999-999999999999', 'sources' => [$this->source]])
             ->assertOk()->assertJsonPath('work', []);
+    }
+
+    public function test_only_a_step_from_infodot_has_help(): void
+    {
+        $this->send()->assertCreated();
+        $work = SheetInfoDotWork::where('source', $this->source)->firstOrFail();
+        $this->assertSame($this->help(), $work->stepHelpUrl());
+
+        foreach ([['link' => null], ['link' => 'http://infodot.test/x'], ['link' => 'javascript:alert(1)'], ['source' => 'brain:action:'.Str::uuid()]] as $change) {
+            $this->assertNull((clone $work)->forceFill($change)->stepHelpUrl());
+        }
+    }
+
+    private function help(): string
+    {
+        return 'https://infodot.test/steps/'.Str::afterLast($this->source, ':').'/help';
     }
 }

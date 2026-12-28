@@ -212,6 +212,7 @@ button.where:hover { translate: 0 -1px; }
 
 /* Copies someone named carry weight. Automatic ones are there when needed and stay out of the way. */
 .dock-note { margin: 0 0 10px; color: var(--soft); line-height: 1.45; }
+#approval-said a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 /* The library's status line takes no room when it has nothing to say. */
 #library-state:empty { display: none; }
 /* "Find a file" is the Dot search pill (.dsr-filter); the ruled-field rules below leave it alone. */

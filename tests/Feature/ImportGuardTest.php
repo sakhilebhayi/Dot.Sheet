@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Spreadsheet;
 use App\Models\User;
 use App\Services\ImportGuard;
+use App\Services\ImportRefused;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -239,5 +240,54 @@ class ImportGuardTest extends TestCase
             ->assertRedirect()->assertSessionMissing('error');
 
         $this->assertDatabaseHas('cells', ['raw_value' => 'Gadget']);
+    }
+
+    private function ods(string $tables): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'guard').'.ods';
+        $this->files[] = $path;
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('mimetype', 'application/vnd.oasis.opendocument.spreadsheet');
+        $zip->addFromString('content.xml', '<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet>'.$tables.'</office:spreadsheet></office:body></office:document-content>');
+        $zip->close();
+
+        return $path;
+    }
+
+    public function test_an_ods_sheet_with_blank_rows_is_measured_to_its_last_used_cell(): void
+    {
+        $cell = '<table:table-cell><text:p>x</text:p></table:table-cell>';
+        $path = $this->ods(
+            '<table:table table:name="Takings"><table:table-row>'.$cell.'</table:table-row><table:table-row table:number-rows-repeated="3"/>'
+            .'<table:table-row><table:table-cell table:number-columns-repeated="2"/>'.$cell.'<table:table-cell table:number-columns-repeated="900"/></table:table-row>'
+            .'<table:table-row table:number-rows-repeated="1048000"><table:table-cell/></table:table-row></table:table>'
+            .'<table:table table:name="Empty"/>'
+        );
+
+        $this->assertSame([
+            ['name' => 'Takings', 'rows' => 5, 'columns' => 3],
+            ['name' => 'Empty', 'rows' => 0, 'columns' => 0],
+        ], ImportGuard::sheets($path, 'ods'));
+        $this->assertSame(['name' => 'Takings', 'cells' => 15], ImportGuard::firstSheet($path, 'ods'));
+    }
+
+    public function test_an_ods_file_that_claims_an_enormous_sheet_is_refused(): void
+    {
+        $cell = '<table:table-cell table:number-columns-repeated="99999999999999999999"><text:p>x</text:p></table:table-cell>';
+        $path = $this->ods('<table:table table:name="A"><table:table-row table:number-rows-repeated="99999999999999999999">'.$cell.'</table:table-row></table:table>');
+
+        $this->expectException(ImportRefused::class);
+        ImportGuard::firstSheet($path, 'ods');
+    }
+
+    public function test_a_file_that_only_pretends_to_be_ods_is_not_measured(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'guard').'.ods';
+        $this->files[] = $path;
+        file_put_contents($path, 'not a workbook');
+
+        $this->expectException(\RuntimeException::class);
+        ImportGuard::sheets($path, 'ods');
     }
 }

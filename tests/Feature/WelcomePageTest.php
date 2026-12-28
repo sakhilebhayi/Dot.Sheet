@@ -38,4 +38,17 @@ class WelcomePageTest extends TestCase
         $this->assertStringContainsString('.nav-top .mobile-menu a, .nav-scrolled .mobile-menu a { color: var(--slate); }', $html);
         $this->assertStringNotContainsString('hover:text-[var(--ink)]!', $html);
     }
+
+    /** SHEET-01 (ecosystem audit): the front page was written for engineers and did not say what a business gets. */
+    public function test_the_front_page_is_in_plain_words_for_a_business(): void
+    {
+        $response = $this->get('/')->assertOk();
+
+        foreach (['spreadsheet your whole company can work in', 'A full spreadsheet', 'Excel and CSV, in and out', 'Four levels of access', 'Protected cells'] as $said) {
+            $response->assertSee($said);
+        }
+        foreach (['Sparse', 'prefetch', 'policy class', 'Livewire panel', 'queued jobs', 'the viewport loads', 'chart definition'] as $gone) {
+            $response->assertDontSee($gone);
+        }
+    }
 }

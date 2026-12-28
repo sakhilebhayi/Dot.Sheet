@@ -9,8 +9,8 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Dot.Sheet — A spreadsheet grid built for many hands at once</title>
-        <meta name="description" content="Formulas that run client and server side, comments and version history on every cell, and a grid that stays in sync while more than one person edits it. Dot.Sheet is the collaborative spreadsheet in the Dot ecosystem.">
+        <title>Dot.Sheet: spreadsheets your whole company can work in</title>
+        <meta name="description" content="Spreadsheets with formulas, charts, pivot tables and comments, a history of every change, and control over who can see and edit each workbook.">
 
         <!-- Favicon -->
         <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
@@ -191,7 +191,7 @@
                     </h1>
 
                     <p class="text-lg text-[rgba(250,247,236,0.82)] leading-relaxed max-w-xl mb-10">
-                        Dot.Sheet is a real grid of rows and columns — formulas, comments, charts, and version history — where several people can work in one workbook and see each other's changes within seconds, without reloading.
+                        Dot.Sheet is a spreadsheet your whole company can work in: formulas, charts, pivot tables and comments, with a history you can go back to and control over who can see and edit each workbook.
                     </p>
 
                     @guest
@@ -211,9 +211,9 @@
             <!-- Live data strip — instrumentation-styled, not a fabricated metric -->
             <div class="relative z-10 w-full border-t border-[var(--line-dark)] bg-[#12231f]/60 backdrop-blur-sm">
                 <div class="max-w-[1400px] mx-auto px-5 sm:px-8 py-4 flex flex-wrap gap-x-8 gap-y-2 font-mono text-[11px] tracking-[0.14em] uppercase text-[rgba(250,247,236,0.75)]">
-                    <span>Sparse cell storage</span>
+                    <span>Formulas</span>
                     <span class="text-[var(--gold-soft)]">·</span>
-                    <span>Client + server formulas</span>
+                    <span>Charts and pivot tables</span>
                     <span class="text-[var(--gold-soft)]">·</span>
                     <span>Shared workbooks</span>
                     <span class="text-[var(--gold-soft)]">·</span>
@@ -228,18 +228,18 @@
                 <div class="max-w-xl mb-16 reveal" data-reveal>
                     <p class="font-mono text-xs tracking-[0.18em] uppercase text-[var(--green)] mb-4">What it does</p>
                     <h2 class="font-display font-semibold text-3xl sm:text-4xl text-[var(--ink)] leading-tight sm:leading-10">
-                        Everything a sheet needs, none of it bolted on after
+                        Everything a spreadsheet needs, ready for a team
                     </h2>
                 </div>
 
                 <div class="grid md:grid-cols-2 border-t border-[var(--line)]">
                     @php
                         $features = [
-                            ['tag' => 'Grid', 'title' => 'A grid that loads what you see', 'body' => 'Cells are stored sparsely — only the ones with something in them — and the viewport loads with prefetch instead of pulling the whole sheet at once.'],
-                            ['tag' => 'Formulas', 'title' => 'One answer for everyone', 'body' => 'Formulas are worked out on the server by a full spreadsheet engine, and only the cells that depend on a change are recalculated, so everyone in the sheet sees the same result.'],
+                            ['tag' => 'Work', 'title' => 'A full spreadsheet', 'body' => 'Formulas, formatting, sorting, filters, charts and pivot tables, in a grid that stays quick on large sheets.'],
+                            ['tag' => 'Formulas', 'title' => 'One answer for everyone', 'body' => 'Formulas are worked out in one place, so everyone in the workbook sees the same result.'],
                             ['tag' => 'Together', 'title' => 'See who else is in the sheet', 'body' => 'People with the workbook open are shown, and their changes arrive within a few seconds, without a reload. If two people change the same cell, the second is told instead of overwriting.'],
-                            ['tag' => 'History', 'title' => 'Comments and version history', 'body' => 'Threaded, cell-anchored comments with @mention notifications, plus full-grid snapshots you can roll back to.'],
-                            ['tag' => 'Import / export', 'title' => 'CSV and XLSX, both ways', 'body' => 'Large imports and pastes are chunked into queued jobs, so one big file doesn\'t lock up the grid for everyone else in it.'],
+                            ['tag' => 'History', 'title' => 'Comments and version history', 'body' => 'Comment on a cell and mention a colleague. Keep versions of the workbook as you go, and go back to any of them.'],
+                            ['tag' => 'Import and export', 'title' => 'Excel and CSV, in and out', 'body' => 'Bring in an Excel or CSV file and carry on working. Export or print when you need to send it on.'],
                             ['tag' => 'Help', 'title' => 'Help with formulas and data', 'body' => 'Broken formulas are explained and a fix is offered, and data checks find gaps, stray spaces, mixed spellings and figures far from the rest. Writing formulas from plain words and asking questions about a sheet need AI, which a business switches on.'],
                         ];
                     @endphp
@@ -264,18 +264,18 @@
                             Owned by one person, shared with as many as it takes
                         </h2>
                         <p class="text-[var(--slate)] leading-relaxed max-w-sm">
-                            A sheet always has an owner. Sharing, teams, and public links sit on top of that — never instead of it.
+                            A workbook always has an owner. Sharing and public links are added on top, never in its place.
                         </p>
                     </div>
 
                     <div class="grid sm:grid-cols-2 gap-x-10">
                         @php
                             $capabilities = [
-                                ['title' => 'Four sharing tiers', 'body' => 'View, comment, edit, and admin permissions, enforced by one policy class that every controller and Livewire panel checks.'],
+                                ['title' => 'Four levels of access', 'body' => 'View, comment, edit or manage. You choose the level for each person you share with.'],
                                 ['title' => 'Yours, or your company\'s', 'body' => 'A workbook belongs to you, or to your company if you put it there. A company\'s workbooks stay with the company when people join or leave.'],
-                                ['title' => 'Public read-only links', 'body' => 'Publish a bounded window of a sheet for anyone with the link — no account required to view it.'],
-                                ['title' => 'Charts from a range', 'body' => 'Pick a cell range and a chart type, and Dot.Sheet builds and saves the chart definition against your data.'],
-                                ['title' => 'Automation rules', 'body' => 'Workflow rules can watch a column and act when it crosses a threshold, with every run kept in an audit log.'],
+                                ['title' => 'Public read-only links', 'body' => 'Publish part of a sheet for anyone with the link to read. No account is needed to view it.'],
+                                ['title' => 'Protected cells', 'body' => 'Lock the cells and sheets that must not change, so a shared workbook stays correct.'],
+                                ['title' => 'Rules that act for you', 'body' => 'A rule can watch a column and act when a value crosses a limit, with every run kept on record.'],
                                 ['title' => 'One sign-in, one ecosystem', 'body' => 'You sign in with your InfoDot account. Dot.Sheet keeps no password of its own for you.'],
                             ];
                         @endphp
@@ -298,10 +298,10 @@
 
             <div class="relative z-10 max-w-2xl mx-auto text-center reveal" data-reveal>
                 <h2 class="font-display font-semibold text-3xl sm:text-4xl text-[var(--paper)] leading-tight sm:leading-10 mb-5">
-                    Open a sheet. Watch the grid catch up to you.
+                    Open a workbook and bring your team.
                 </h2>
                 <p class="text-[rgba(250,247,236,0.82)] leading-relaxed mb-10 max-w-lg mx-auto">
-                    Formulas, comments, and version history are already there. Bring your data — the grid keeps everyone's changes in sync as you go.
+                    Formulas, comments and version history are ready. Bring your data and share it with the people who need it.
                 </p>
 
                 @guest

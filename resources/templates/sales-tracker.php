@@ -27,6 +27,19 @@ return [
     'group' => 'Business',
     'summary' => 'Deals by rep and stage, with won value against each rep\'s target.',
     'words' => ['sales', 'sale', 'revenue', 'deals', 'pipeline', 'reps', 'performance', 'targets'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => ['reviewing-the-sales-pipeline-each-week'],
+        'stages' => ['manage'],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Sales',

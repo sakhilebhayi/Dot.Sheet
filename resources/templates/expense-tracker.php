@@ -26,7 +26,21 @@ return [
     'title' => 'Monthly expense tracker',
     'group' => 'Business',
     'summary' => 'Every expense with its category and VAT, totalled by category.',
+    'rates' => ['Summary!B2'],
     'words' => ['expense', 'expenses', 'spending', 'spend', 'costs', 'petty', 'cash'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => ['tracking-expenses-and-receipts'],
+        'stages' => ['start'],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Expenses',

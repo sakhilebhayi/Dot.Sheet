@@ -8,6 +8,7 @@ use App\Models\Team;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -16,6 +17,8 @@ use Illuminate\Support\Str;
  */
 class SheetSharing
 {
+    public function __construct(private TemplateCopies $copies) {}
+
     public const PERMISSIONS = ['view', 'comment', 'edit', 'admin'];
 
     public const OWNER_MESSAGE = 'Cannot share with the owner account.';
@@ -25,6 +28,8 @@ class SheetSharing
     public const PLACE_OWNER_MESSAGE = 'Only the owner can move a workbook.';
 
     public const PLACE_TEAM_MESSAGE = 'You cannot add a workbook to that team.';
+
+    public const NOT_A_TEMPLATE_MESSAGE = 'This is not offered as a template.';
 
     public const TEMPLATE_TEAM_MESSAGE = 'Move this to a team first. A template is offered to a team.';
 
@@ -48,6 +53,8 @@ class SheetSharing
                 'teams' => $this->teamsFor($viewerId),
             ],
             'template' => (bool) $spreadsheet->is_template,
+            // T5: when the copy new workbooks start from was saved.
+            'template_taken' => $spreadsheet->is_template ? $this->copies->takenAt($spreadsheet)?->toIso8601String() : null,
             'people' => $spreadsheet->sharedUsers()->orderBy('users.name')->get(['users.id', 'users.name', 'users.email'])
                 ->map(fn (User $user) => [
                     'id' => $user->id,
@@ -152,7 +159,14 @@ class SheetSharing
             throw new ShareRefused(self::PLACE_TEAM_MESSAGE);
         }
 
+        $moved = $spreadsheet->team_id !== $teamId;
         $spreadsheet->update(['team_id' => $teamId, 'is_template' => $teamId !== null && $spreadsheet->is_template]);
+
+        // T5: the template copy belongs to the team. Moved to another team, the new team gets a copy of its own;
+        // taken out of teams, it is no longer a template and the copy goes.
+        if ($moved) {
+            $this->copyFor($spreadsheet->refresh(), $spreadsheet->is_template);
+        }
     }
 
     /**
@@ -164,7 +178,36 @@ class SheetSharing
             throw new ShareRefused(self::TEMPLATE_TEAM_MESSAGE);
         }
 
+        $this->copyFor($spreadsheet, $on);
         $spreadsheet->update(['is_template' => $on]);
+    }
+
+    /**
+     * T5: save the workbook as it is now as the copy the team's new workbooks start from.
+     *
+     * @throws ShareRefused
+     */
+    public function updateTemplate(Spreadsheet $spreadsheet): void
+    {
+        if (! $spreadsheet->is_template) {
+            throw new ShareRefused(self::NOT_A_TEMPLATE_MESSAGE);
+        }
+
+        $this->copyFor($spreadsheet, true);
+    }
+
+    /**
+     * Take the template copy (replacing any earlier one) or drop it.
+     *
+     * @throws ShareRefused
+     */
+    private function copyFor(Spreadsheet $spreadsheet, bool $offered): void
+    {
+        try {
+            DB::transaction(fn () => $offered ? $this->copies->take($spreadsheet) : $this->copies->drop($spreadsheet));
+        } catch (DuplicateRefused $refused) {
+            throw new ShareRefused($refused->getMessage().' Make it smaller to offer it as a template.');
+        }
     }
 
     /**

@@ -7,6 +7,8 @@ use App\Models\Spreadsheet;
 use App\Services\DashboardBuilder;
 use App\Services\DashboardRefused;
 use App\Services\DuplicateRefused;
+use App\Services\TemplateCopies;
+use App\Services\TemplateUses;
 use App\Services\WorkbookDuplicates;
 use App\Services\WorkbookSheets;
 use App\Services\WriteLock;
@@ -22,7 +24,7 @@ class GridDuplicateController extends Controller
 {
     use AuthorizesRequests;
 
-    public function __construct(private WorkbookDuplicates $duplicates, private WorkbookSheets $sheets) {}
+    public function __construct(private WorkbookDuplicates $duplicates, private WorkbookSheets $sheets, private TemplateCopies $copies) {}
 
     public function sheet(Spreadsheet $spreadsheet, SheetTab $sheetTab): JsonResponse
     {
@@ -78,14 +80,15 @@ class GridDuplicateController extends Controller
     }
 
     /** Start from a workbook a team offers as a template. It comes in as a new workbook, the original untouched. */
-    public function fromTemplate(Request $request): RedirectResponse
+    public function fromTemplate(Request $request, TemplateUses $uses): RedirectResponse
     {
         $input = $request->validate(['source' => 'required|integer', 'name' => 'nullable|string|max:255']);
         $source = Spreadsheet::where('is_template', true)->whereIn('team_id', $request->user()->allTeams()->pluck('id'))->findOrFail($input['source']);
 
         try {
             $copy = $this->making(function () use ($source, $request, $input) {
-                $copy = $this->duplicates->workbook($source, $request->user());
+                // T5: from the template's frozen copy, never the workbook people keep working in.
+                $copy = $this->duplicates->workbook($this->copies->toStartFrom($source), $request->user());
                 $copy->update(['name' => trim((string) ($input['name'] ?? '')) ?: $source->name]);
 
                 return $copy;
@@ -94,7 +97,12 @@ class GridDuplicateController extends Controller
             return back()->with('error', $refused->getMessage());
         }
 
-        return $copy === null ? back()->with('error', WriteLock::BUSY_MESSAGE) : redirect()->route('spreadsheets.show', $copy);
+        if ($copy === null) {
+            return back()->with('error', WriteLock::BUSY_MESSAGE);
+        }
+        $uses->record($request->user(), TemplateUses::TEAM, (string) $source->id);
+
+        return redirect()->route('spreadsheets.show', $copy);
     }
 
     /**

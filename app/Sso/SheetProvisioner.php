@@ -2,6 +2,7 @@
 
 namespace App\Sso;
 
+use App\Actions\Ecosystem\FollowInfoDotContext;
 use App\Actions\Ecosystem\ProvisionUserFromInfoDot;
 use App\Actions\Ecosystem\RecheckCompanyMembership;
 use App\Mail\SsoClaimCodeMail;
@@ -60,6 +61,14 @@ class SheetProvisioner implements UserProvisioner
         // R-1: company teams are not in the OIDC token, so InfoDot is asked directly whether this person is still a member
         // of each company team they hold here; one they have left is removed now. An unclear answer changes nothing.
         if ($user instanceof User) {
+            // R-81: with Connect on, the companies InfoDot lists are joined now and the person opens in the business they
+            // are working in. If InfoDot cannot be asked they land where they were, and the next page asks again.
+            try {
+                app(FollowInfoDotContext::class)($user, atSignIn: true);
+            } catch (Throwable $e) {
+                report($e);
+            }
+
             try {
                 app(RecheckCompanyMembership::class)($user);
             } catch (Throwable $e) {

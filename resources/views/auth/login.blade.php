@@ -54,7 +54,7 @@
             @endif
 
             @if (Route::has('register'))
-                <span>No account? <a class="ds-link" href="{{ route('register') }}">Sign up free</a></span>
+                <span>No account? <a class="ds-link" href="{{ route('register') }}">Sign up</a></span>
             @endif
         </div>
     </x-authentication-card>

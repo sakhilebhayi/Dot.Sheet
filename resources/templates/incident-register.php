@@ -18,6 +18,19 @@ return [
     'group' => 'Operations',
     'summary' => 'Incidents, their actions and owners, with overdue actions flagged.',
     'words' => ['safety', 'incident', 'incidents', 'accident', 'near', 'miss', 'hazard', 'health', 'sheq', 'compliance'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'any',
+        'qa_status' => 'tested',
+        'processes' => ['reporting-an-injury-at-work'],
+        'stages' => ['manage'],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Incidents',

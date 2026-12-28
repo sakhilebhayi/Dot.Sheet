@@ -8,19 +8,23 @@ use App\Models\SheetProtection;
 use App\Models\SheetTab;
 use App\Models\Spreadsheet;
 use App\Models\SpreadsheetInvitation;
+use App\Models\Team;
 use App\Services\ExportTooLargeException;
 use App\Services\IdeaStarts;
-use App\Services\ImportRefused;
+use App\Services\InfoDot\CompanyCard;
+use App\Services\InfoDot\CompanyJourney;
+use App\Services\Integrations\FilesLibrary;
 use App\Services\ProtectionRefused;
+use App\Services\SheetImports;
 use App\Services\SheetPage;
 use App\Services\SheetPrint;
 use App\Services\SheetProtections;
-use App\Services\SheetVersions;
 use App\Services\SpreadsheetImportExportService;
 use App\Services\TemplateCatalogue;
+use App\Services\TemplateUses;
 use App\Services\WorkbookApprovals;
 use App\Services\WorkbookBuilder;
-use App\Services\WorkbookImporter;
+use App\Services\WorkbookFromFile;
 use App\Services\WorkbookWriter;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -97,33 +101,103 @@ class SpreadsheetController extends Controller
     }
 
     /**
-     * Show the form for creating a new spreadsheet
+     * Show the form for creating a new spreadsheet.
+     *
+     * An InfoDot process step links to /spreadsheets/create?template=<key>: the blueprint it names is offered first, and
+     * nothing is made until the person presses it (the page's own "Belongs to" goes with it). An unknown key is ignored.
      */
-    public function create(TemplateCatalogue $templates)
+    public function create(Request $request, TemplateCatalogue $templates, CompanyCard $cards, TemplateUses $uses, CompanyJourney $journeys)
     {
+        // "For your business": the templates for the journey stage of the company the page starts in.
+        $startsIn = $this->startsIn();
+        $team = $startsIn === null ? null : Team::find($startsIn);
+        $journey = $team instanceof Team ? $journeys->for($request->user(), $team) : null;
+        $forYou = $journey === null ? [] : $templates->forStage($journey['stage']);
+
         $closest = array_filter(array_map(fn (string $key) => $templates->find($key), (array) session('idea_keys', [])));
+        $key = $request->query('template');
+        $suggested = is_string($key) && $key !== '' ? $templates->find($key) : null;
 
         $ours = Spreadsheet::where('is_template', true)->whereIn('team_id', auth()->user()->allTeams()->pluck('id'))->with('team:id,name')->orderBy('name')->limit(self::TEAM_TEMPLATES_LISTED)->get(['id', 'name', 'team_id']);
 
-        return view('spreadsheets.create', ['ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'ideaSaid' => session('idea_said')]);
+        return view('spreadsheets.create', ['recent' => $uses->recent($request->user()), 'ours' => $ours, 'groups' => $templates->grouped(), 'closest' => $closest, 'suggested' => $suggested, 'ideaSaid' => session('idea_said'), 'belongsTo' => $startsIn, 'cards' => $this->cards($cards), 'journey' => $forYou === [] ? null : $journey + ['company' => $team->name], 'forYou' => $forYou]);
+    }
+
+    /**
+     * The company card for each business the person may add workbooks to, so the page shows the details a template
+     * would be filled with before anything is made (W3). A business InfoDot cannot be asked about has no card.
+     *
+     * @return array<int, array<string, string|null>> by team id
+     */
+    private function cards(CompanyCard $cards): array
+    {
+        $user = auth()->user();
+        $found = [];
+
+        foreach ($user->allTeams() as $team) {
+            if ($team instanceof Team && ! $team->personal_team && $user->can('createSpreadsheet', $team)) {
+                $card = $cards->for($user, $team);
+                if ($card !== null) {
+                    $found[$team->id] = $card;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Where "Belongs to" starts on the new spreadsheet page: the company the person is working in when they may add
+     * sheets to it, so company figures are not saved privately unless they choose that. Someone in their own space,
+     * or who may only read in the company, starts on "You". After a form error the choice they made is kept.
+     */
+    private function startsIn(): ?int
+    {
+        if (session()->hasOldInput()) {
+            return is_numeric(old('team_id')) ? (int) old('team_id') : null;
+        }
+
+        $user = auth()->user();
+        $team = $user->currentTeam;
+
+        return $team instanceof Team && ! $team->personal_team && $user->can('createSpreadsheet', $team) ? $team->id : null;
     }
 
     /**
      * Start from a template: a real workbook with its formulas in place and no figures in it.
+     *
+     * With "Fill in my business details from InfoDot" ticked, the template's company details come from the card of the
+     * business it is made in, read again here, and only when it is still the card the page showed (the fingerprint
+     * posted for that business). Anything else, and anything InfoDot does not hold, stays a readable placeholder.
      */
-    public function fromTemplate(Request $request, TemplateCatalogue $templates, WorkbookBuilder $builder)
+    public function fromTemplate(Request $request, TemplateCatalogue $templates, WorkbookBuilder $builder, CompanyCard $cards, TemplateUses $uses)
     {
         $validated = $request->validate([
-            'template' => ['required', 'string', Rule::in(array_keys($templates->all()))],
+            'template' => ['required', 'string', Rule::in(array_keys($templates->published()))],
             'name' => 'nullable|string|max:255',
             'team_id' => 'nullable|integer|exists:teams,id',
+            'fill_from_infodot' => 'nullable|boolean',
+            'seen' => 'nullable|array',
+            'seen.*' => 'nullable|string|max:64',
         ]);
 
         $template = $templates->find($validated['template']);
         $teamId = $this->teamToAddTo($validated['team_id'] ?? null);
         $name = trim((string) ($validated['name'] ?? '')) ?: $template['title'];
+        $card = null;
 
-        return redirect()->route('spreadsheets.show', $builder->build($template, $name, $request->user(), $teamId));
+        if ($teamId !== null && $request->boolean('fill_from_infodot')) {
+            $card = $cards->for($request->user(), Team::findOrFail($teamId));
+            $seen = $validated['seen'][$teamId] ?? null;
+            if ($card !== null && (! is_string($seen) || ! hash_equals(CompanyCard::fingerprint($card), $seen))) {
+                $card = null;
+            }
+        }
+
+        $workbook = $builder->build($template, $name, $request->user(), $teamId, $card);
+        $uses->record($request->user(), TemplateUses::BLUEPRINT, $template['key']);
+
+        return redirect()->route('spreadsheets.show', $workbook);
     }
 
     /**
@@ -159,7 +233,7 @@ class SpreadsheetController extends Controller
      * Start from a file: a new workbook named after it. An Excel or ODS file comes across whole, every
      * sheet with its formulas and formatting, with a report of whatever it could not bring.
      */
-    public function fromFile(Request $request, WorkbookImporter $importer)
+    public function fromFile(Request $request, WorkbookFromFile $workbooks)
     {
         $validated = $request->validate([
             // By extension: an ODS file reads as a plain zip to anything that sniffs it, and each reader
@@ -172,44 +246,15 @@ class SpreadsheetController extends Controller
             'file.max' => 'That file is larger than 10 MB.',
         ]);
 
-        $file = $request->file('file');
-        $teamId = $this->teamToAddTo($validated['team_id'] ?? null);
-        $name = Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 255, '') ?: 'Imported spreadsheet';
-        $extension = strtolower($file->getClientOriginalExtension());
+        $made = $workbooks->create($request->file('file'), $request->user(), $this->teamToAddTo($validated['team_id'] ?? null));
 
-        if (in_array($extension, ['xlsx', 'xls', 'ods'], true)) {
-            try {
-                if ($importer->fits($file->getRealPath(), $extension)) {
-                    $spreadsheet = $importer->import($file->getRealPath(), $extension, $name, $request->user(), $teamId);
-
-                    return redirect()->route('spreadsheets.show', $spreadsheet)->with('import_report', true);
-                }
-            } catch (ImportRefused $e) {
-                return back()->with('error', $e->getMessage());
-            } catch (\Exception $e) {
-                report($e);
-
-                return back()->with('error', SpreadsheetImportExportService::UNREADABLE_MESSAGE);
-            }
+        if ($made['spreadsheet'] === null) {
+            return back()->with('error', $made['error']);
         }
 
-        $spreadsheet = Spreadsheet::create([
-            'uuid' => (string) Str::uuid(),
-            'owner_id' => $request->user()->id,
-            'team_id' => $teamId,
-            'name' => $name,
-            'settings' => [],
-        ]);
-
-        $result = (new SpreadsheetImportExportService)->importFile($spreadsheet, $file, $spreadsheet->defaultSheetTab());
-        if (! ($result['success'] ?? false)) {
-            $spreadsheet->delete();
-
-            return back()->with('error', $result['error'] ?? SpreadsheetImportExportService::UNREADABLE_MESSAGE);
-        }
-
-        return redirect()->route('spreadsheets.show', $spreadsheet)
-            ->with('success', in_array($extension, ['xlsx', 'xls', 'ods'], true) ? 'That file is too large to read whole, so its first sheet came in as values, without formulas or formatting.' : null);
+        return $made['report']
+            ? redirect()->route('spreadsheets.show', $made['spreadsheet'])->with('import_report', true)
+            : redirect()->route('spreadsheets.show', $made['spreadsheet'])->with('success', $made['note']);
     }
 
     /** A read-only member (viewer) may belong to a team but not add sheets to it. */
@@ -317,6 +362,8 @@ class SpreadsheetController extends Controller
         $this->authorize('delete', $spreadsheet);
 
         $name = $spreadsheet->name;
+        // R-81: its entry in the business's Dot.Files library goes with it (asked while the person may still be named).
+        app(FilesLibrary::class)->unlist($spreadsheet, Auth::user());
         $spreadsheet->delete();
 
         return redirect()->route('spreadsheets.index')
@@ -339,40 +386,13 @@ class SpreadsheetController extends Controller
             'file.max' => 'That file is larger than 10 MB.',
         ]);
 
-        $tab = $this->resolveSheetTab($request, $spreadsheet);
-        $file = $request->file('file');
-        if ($tab !== null) {
-            try {
-                app(SheetProtections::class)->refuseAny($spreadsheet, $tab->id, Auth::user());
-            } catch (ProtectionRefused $refused) {
-                return $request->expectsJson() ? response()->json(['message' => $refused->getMessage()], 422) : back()->with('error', $refused->getMessage());
-            }
-        }
-
-        // An import writes over what is there, and nothing else can take it back.
-        $copy = $tab !== null && SheetVersions::canCopyWhole($tab->id) && Cell::where('sheet_tab_id', $tab->id)->exists()
-            ? app(SheetVersions::class)->snapshot($spreadsheet->id, $tab->id, (int) Auth::id(), SheetVersions::SAFETY, 'Before importing '.Str::limit($file->getClientOriginalName(), 80))
-            : null;
-
-        $importer = app(WorkbookImporter::class);
-        $extension = strtolower($file->getClientOriginalExtension());
         try {
-            $result = $tab !== null && in_array($extension, ['xlsx', 'xls', 'ods'], true) && $importer->fits($file->getRealPath(), $extension)
-                ? $importer->intoSheet($file->getRealPath(), $extension, $spreadsheet, $tab)
-                : (new SpreadsheetImportExportService)->importFile($spreadsheet, $file, $tab);
-        } catch (ImportRefused $e) {
-            $result = ['success' => false, 'error' => $e->getMessage()];
-        } catch (\Exception $e) {
-            report($e);
-            $result = ['success' => false, 'error' => SpreadsheetImportExportService::UNREADABLE_MESSAGE];
+            $result = app(SheetImports::class)->into($spreadsheet, $this->resolveSheetTab($request, $spreadsheet), $request->file('file'), Auth::user());
+        } catch (ProtectionRefused $refused) {
+            return $request->expectsJson() ? response()->json(['message' => $refused->getMessage()], 422) : back()->with('error', $refused->getMessage());
         }
 
-        if (! ($result['success'] ?? false)) {
-            $copy?->delete();
-            $copy = null;
-        }
-
-        return response()->json([...$result, 'copied' => $copy !== null]);
+        return response()->json($result);
     }
 
     /**

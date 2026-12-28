@@ -32,6 +32,8 @@ Schedule::command('sheet:prune-exports')->hourly()->name('prune-exports')->witho
 Schedule::command('integrations:deliver')->everyMinute()->name('integrations-deliver')->withoutOverlapping();
 Schedule::command('sheet:prune-cell-history')->weeklyOn(0, '03:50')->name('cell-history-prune')->withoutOverlapping();
 Schedule::command('notices:prune')->dailyAt('03:40')->name('notices-prune')->withoutOverlapping();
+// Digital office, O5: workbooks waiting for approval, sent to each company's InfoDot office every hour.
+Schedule::command('sheet:report-activity')->hourlyAt(29)->name('report-activity')->withoutOverlapping(30)->onOneServer();
 Schedule::command('integrations:deliver --prune')->dailyAt('03:15')->name('integrations-prune');
 Schedule::command('integrations:analytics-snapshots')->dailyAt('04:30')->name('integrations-analytics')->withoutOverlapping();
 

@@ -329,6 +329,24 @@
         </aside>
     @endif
 
+    @if ($boot['library'])
+        {{-- R-81: the business's library in Dot.Files. The file stays there; the sheet takes its figures. --}}
+        <aside class="dock" id="library" aria-label="Import from Dot.Files" hidden>
+            <div class="dock-head">
+                <h2>From Dot.Files</h2>
+                <button class="tool" type="button" id="library-close" aria-label="Close Dot.Files">×</button>
+            </div>
+            <p class="dock-note">CSV and Excel files in this business’s library. The file stays in Dot.Files, and its page there shows this workbook uses it.</p>
+            <form class="dock-form" id="library-form" role="search">
+                <label for="library-search">Find a file</label>
+                <input id="library-search" type="search" class="dsr-filter" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Name or folder">
+                <button class="button" type="submit">Find</button>
+            </form>
+            <p class="dock-note" id="library-state" role="status"></p>
+            <ul class="people dock-list" id="library-list"></ul>
+        </aside>
+    @endif
+
     <aside class="dock" id="names" aria-label="Named ranges" hidden>
         <div class="dock-head">
             <h2>Named ranges</h2>
@@ -429,7 +447,7 @@
             <button class="button" type="submit">Work it out</button>
         </form>
         <div class="assistant-detail" id="assistant-answer" hidden></div>
-        <input class="assistant-search" id="assistant-search" autocomplete="off" spellcheck="false" placeholder="Or find a function" aria-label="Find a function">
+        <input class="assistant-search dsr-filter" id="assistant-search" type="search" autocomplete="off" spellcheck="false" placeholder="Or find a function" aria-label="Find a function">
         <ul class="assistant-list" id="assistant-list"></ul>
         <div class="assistant-detail" id="assistant-detail" hidden></div>
     </aside>
@@ -513,7 +531,11 @@
                 <h3>Where it lives</h3>
                 <p class="dock-note" id="share-place-said"></p>
                 <select id="share-place" aria-label="Who it belongs to" hidden></select>
-                <label class="tick" id="share-template-row" hidden><input type="checkbox" id="share-template">Offer it to the team as a template. Everyone in the team can start a new workbook from what is in it.</label>
+                <label class="tick" id="share-template-row" hidden><input type="checkbox" id="share-template">Offer it to the team as a template. A copy of it as it is now is saved, and everyone in the team can start a new workbook from that copy.</label>
+                <div id="share-template-copy" hidden>
+                    <p class="dock-note" id="share-template-said"></p>
+                    <div class="deeds"><button type="button" id="share-template-update">Update the template</button></div>
+                </div>
 
                 <h3>Link for anyone</h3>
                 <label class="tick"><input type="checkbox" id="share-link-on">Anyone with the link can read the first sheet, without signing in</label>

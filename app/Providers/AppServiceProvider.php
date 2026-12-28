@@ -3,14 +3,22 @@
 namespace App\Providers;
 
 use App\Http\Middleware\EnsureCompanyEntitled;
+use App\Listeners\ApplyConnectEvent;
 use App\Models\Membership;
 use App\Models\Spreadsheet;
 use App\Policies\SpreadsheetPolicy;
 use App\Services\AccountNotices;
+use App\Services\Connect\SheetConnect;
+use App\Services\InfoDot\SheetWorkReceiver;
 use App\Services\Integrations\ForwardNoticesToNotify;
 use App\Support\EssentialCron;
 use App\Support\LockTolerant\DatabaseSessionHandler as LockTolerantSessionHandler;
 use App\Support\LockTolerant\RateLimiter as LockTolerantRateLimiter;
+use Dot\Connect\Contracts\RecordsProvider;
+use Dot\Connect\Contracts\ReferenceOpener;
+use Dot\Connect\Contracts\SummaryProvider;
+use Dot\Connect\Contracts\WorkReceiver;
+use Dot\Connect\Events\ConnectEventReceived;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Notifications\Events\NotificationSent;
@@ -36,9 +44,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Actionable workflows W2: InfoDot process steps done here become workbooks (work contract 0.4.2).
+        $this->app->bind(WorkReceiver::class, SheetWorkReceiver::class);
         // EA-10 (P-11): a hit that cannot be counted because the database is busy no longer fails the request.
         // Extended, not rebound: the cache provider is deferred and would register its own limiter after this one.
         $this->app->extend(RateLimiter::class, fn ($limiter, $app) => new LockTolerantRateLimiter($app->make('cache')->driver($app['config']->get('cache.limiter'))));
+
+        // R-81: what Dot.Sheet answers on the Connect routes every platform shares (summary, records, open).
+        $this->app->bind(SummaryProvider::class, SheetConnect::class);
+        $this->app->bind(RecordsProvider::class, SheetConnect::class);
+        $this->app->bind(ReferenceOpener::class, SheetConnect::class);
     }
 
     /**
@@ -47,6 +62,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         EssentialCron::listen();
+
+        // R-81: changes to people and companies that InfoDot sends (only when Connect is switched on).
+        Event::listen(ConnectEventReceived::class, ApplyConnectEvent::class);
 
         // EA-10 (P-11): the `database` session driver, retrying and then skipping a save the busy database refuses,
         // so a change that was saved is never answered with a 500. SESSION_DRIVER stays `database` on the host.

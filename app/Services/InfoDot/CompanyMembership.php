@@ -54,6 +54,16 @@ class CompanyMembership
         return $answer;
     }
 
+    /** Drop the remembered answer for one person and company, so the next question goes to InfoDot (R-81: an event said it changed). */
+    public function forget(string $companyUuid, string $personUuid): void
+    {
+        try {
+            Cache::forget('infodot:membership:'.$this->platform().':'.$companyUuid.':'.$personUuid);
+        } catch (Throwable) {
+            // Nothing remembered, or no cache: the answer runs out within a minute anyway.
+        }
+    }
+
     private function platform(): string
     {
         return (string) config('ecosystem.infodot.platform', 'sheet');

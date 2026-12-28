@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SheetInfoDotWork;
 use App\Models\Spreadsheet;
 use App\Services\ApprovalRefused;
 use App\Services\WorkbookApprovals;
@@ -47,6 +48,20 @@ class GridApprovalController extends Controller
         return $this->step($spreadsheet, fn (?string $note) => $this->approvals->reopen($spreadsheet, $request->user(), $note), $request);
     }
 
+    public function final(Request $request, Spreadsheet $spreadsheet): JsonResponse
+    {
+        $this->authorize('update', $spreadsheet);
+
+        return $this->step($spreadsheet, fn (?string $note) => $this->approvals->markFinal($spreadsheet, $request->user(), $note), $request);
+    }
+
+    public function draft(Request $request, Spreadsheet $spreadsheet): JsonResponse
+    {
+        $this->authorize('update', $spreadsheet);
+
+        return $this->step($spreadsheet, fn (?string $note) => $this->approvals->markDraft($spreadsheet, $request->user(), $note), $request);
+    }
+
     public function withdraw(Request $request, Spreadsheet $spreadsheet): JsonResponse
     {
         $this->authorize('update', $spreadsheet);
@@ -74,6 +89,11 @@ class GridApprovalController extends Controller
 
     private function answer(Spreadsheet $spreadsheet, Request $request): JsonResponse
     {
-        return response()->json($this->approvals->record($spreadsheet->id, (int) $request->user()?->id));
+        $step = SheetInfoDotWork::where('spreadsheet_id', $spreadsheet->id)->first(['context']);
+
+        return response()->json($this->approvals->record($spreadsheet->id, (int) $request->user()?->id) + [
+            // A workbook made for an InfoDot process step says so, and that finishing it here ticks that step.
+            'process_step' => $step === null ? null : ['context' => $step->context],
+        ]);
     }
 }

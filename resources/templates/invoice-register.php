@@ -6,6 +6,19 @@ return [
     'group' => 'Business',
     'summary' => 'Who owes what, when it falls due, and what is overdue.',
     'words' => ['invoice', 'invoices', 'debtors', 'receivables', 'billing', 'customers', 'overdue'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => [],
+        'stages' => [],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Invoices',

@@ -12,6 +12,19 @@ return [
     'group' => 'Mining',
     'summary' => 'Tonnes mined and hoisted by shift and section, with tonnes per person.',
     'words' => ['mining', 'mine', 'production', 'tonnes', 'shift', 'shifts', 'hoisted', 'output', 'section'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'any',
+        'qa_status' => 'tested',
+        'processes' => [],
+        'stages' => [],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Shifts',

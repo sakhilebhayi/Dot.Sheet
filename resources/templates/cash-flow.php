@@ -6,6 +6,19 @@ return [
     'group' => 'Business',
     'summary' => 'Twelve months of money in and out. Each closing balance opens the next month.',
     'words' => ['cash', 'flow', 'forecast', 'runway', 'bank', 'liquidity'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => ['forecasting-cash-flow-each-month', 'getting-ready-for-investors-or-a-loan'],
+        'stages' => ['manage', 'grow'],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Forecast',

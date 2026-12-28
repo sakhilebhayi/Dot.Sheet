@@ -11,6 +11,7 @@ class SchedulerProbeTest extends TestCase
 {
     public function test_probe_is_ok_while_the_heartbeats_are_fresh_and_503_otherwise(): void
     {
+        $this->freezeSecond(); // ages are whole seconds: a tick during the test would add one
         Cache::forever(SchedulerProbeController::SCHEDULER_KEY, now()->subSeconds(40)->toIso8601String());
         Cache::forever(QueueHeartbeat::KEY, now()->subMinutes(4)->toIso8601String());
 

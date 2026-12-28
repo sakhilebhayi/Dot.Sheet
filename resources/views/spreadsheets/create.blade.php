@@ -12,18 +12,96 @@
                     <select id="team_id" name="team_id" @error('team_id') aria-invalid="true" aria-describedby="error-team-id" @enderror>
                         <option value="">You</option>
                         @foreach (auth()->user()->allTeams() as $team)
-                            <option value="{{ $team->id }}" @selected(old('team_id') == $team->id)>{{ $team->name }}</option>
+                            <option value="{{ $team->id }}" @selected($belongsTo === $team->id)>{{ $team->name }}</option>
                         @endforeach
                     </select>
                     @error('team_id')<p class="error" id="error-team-id">{{ $message }}</p>@enderror
                 </div>
             </div>
+            @if ($cards !== [])
+                <div class="company-card" data-company-card @if ($belongsTo === null || ! isset($cards[$belongsTo])) hidden @endif>
+                    <span>Business details</span>
+                    <div>
+                        <label class="tick">
+                            <input type="checkbox" name="fill_from_infodot" value="1" aria-describedby="company-card-note" @checked(! session()->hasOldInput() || old('fill_from_infodot'))>
+                            Fill in my business details from InfoDot
+                        </label>
+                        @foreach ($cards as $teamId => $card)
+                            <input type="hidden" name="seen[{{ $teamId }}]" value="{{ \App\Services\InfoDot\CompanyCard::fingerprint($card) }}">
+                            <dl data-card-for="{{ $teamId }}" @if ($belongsTo !== $teamId) hidden @endif>
+                                @foreach (\App\Services\InfoDot\CompanyCard::LABELS as $field => $label)
+                                    @if (filled($card[$field] ?? null))
+                                        <div><dt>{{ $label }}</dt><dd>{{ $card[$field] }}</dd></div>
+                                    @endif
+                                @endforeach
+                            </dl>
+                        @endforeach
+                        <p id="company-card-note">Templates put these in the places left for them. Anything missing shows as a placeholder, such as [VAT number].</p>
+                    </div>
+                </div>
+                <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">
+                    (() => {
+                        const team = document.getElementById('team_id');
+                        const card = document.querySelector('[data-company-card]');
+                        const show = () => {
+                            const lists = card.querySelectorAll('[data-card-for]');
+                            let found = false;
+                            lists.forEach((list) => { list.hidden = list.dataset.cardFor !== team.value; found ||= ! list.hidden; });
+                            card.hidden = ! found;
+                        };
+                        team.addEventListener('change', show);
+                    })();
+                </script>
+            @endif
         </div>
 
         <div class="deeds">
             <button class="button" type="submit">Create spreadsheet</button>
             <a class="button quiet" href="{{ route('dashboard') }}">Cancel</a>
         </div>
+
+        @if ($suggested)
+            <section class="starts" aria-labelledby="suggested-title">
+                <h2 id="suggested-title">Start from the suggested template</h2>
+                <p>The process step you came from suggests this one. It belongs to whoever is chosen above.</p>
+                <ul>
+                    <x-template-start :template="$suggested" />
+                </ul>
+            </section>
+        @endif
+
+        @if ($journey)
+            <section class="starts" aria-labelledby="for-you-title">
+                <h2 id="for-you-title">For your business</h2>
+                <p>{{ $journey['company'] }} is in the {{ $journey['stage_name'] }} stage on InfoDot{{ $journey['level'] && $journey['level_name'] ? ', level '.$journey['level'].': '.$journey['level_name'] : '' }}. These templates are made for {{ Str::lcfirst(rtrim(App\Services\InfoDot\CompanyJourney::STAGES[$journey['stage']], '.')) }}.</p>
+                <ul>
+                    @foreach ($forYou as $template)
+                        <x-template-start :template="$template" />
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
+        @if ($recent !== [])
+            <section class="starts" aria-labelledby="recent-title">
+                <h2 id="recent-title">Recently used</h2>
+                <p>The templates you last started from. Each makes a new workbook; the template stays as it is.</p>
+                <ul>
+                    @foreach ($recent as $use)
+                        @if ($use['blueprint'])
+                            <x-template-start :template="$use['blueprint']" />
+                        @else
+                            <li>
+                                <button type="submit" name="source" value="{{ $use['workbook']->id }}" formaction="{{ route('spreadsheets.from-team-template') }}" formnovalidate>
+                                    <b>{{ $use['workbook']->name }}</b>
+                                    <span>{{ $use['workbook']->team?->name }}'s template</span>
+                                </button>
+                            </li>
+                        @endif
+                    @endforeach
+                </ul>
+            </section>
+        @endif
 
         <section class="starts" aria-labelledby="idea-title">
             <h2 id="idea-title">Start from an idea</h2>
@@ -41,12 +119,7 @@
                 @endif
                 <ul>
                     @foreach ($closest as $template)
-                        <li>
-                            <button type="submit" name="template" value="{{ $template['key'] }}" formaction="{{ route('spreadsheets.from-template') }}" formnovalidate>
-                                <b>{{ $template['title'] }}</b>
-                                <span>{{ $template['summary'] }}</span>
-                            </button>
-                        </li>
+                        <x-template-start :template="$template" />
                     @endforeach
                 </ul>
             @endif
@@ -83,20 +156,52 @@
         <section class="starts" aria-labelledby="starts-title">
             <h2 id="starts-title">Or start from a template</h2>
             <p>Working formulas, allowed values and summaries, ready for your figures. Nothing in them is made up.</p>
+            <div class="start-line start-find" data-template-find hidden>
+                <label class="sr" for="template-find">Find a template</label>
+                <input id="template-find" type="search" class="dsr-filter" maxlength="80" autocomplete="off" placeholder="Find a template, such as stock or leave" aria-describedby="template-find-said">
+            </div>
+            <p class="start-said" id="template-find-said" role="status" aria-live="polite"></p>
             @foreach ($groups as $group => $templates)
-                <h3>{{ $group }}</h3>
-                <ul>
+                <h3 data-template-group>{{ $group }}</h3>
+                <ul data-template-list>
                     @foreach ($templates as $template)
-                        <li>
-                            <button type="submit" name="template" value="{{ $template['key'] }}" formaction="{{ route('spreadsheets.from-template') }}" formnovalidate>
-                                <b>{{ $template['title'] }}</b>
-                                <span>{{ $template['summary'] }}</span>
-                                <small>{{ collect($template['sheets'])->pluck('name')->implode(', ') }}</small>
-                            </button>
-                        </li>
+                        <x-template-start :template="$template" sheets />
                     @endforeach
                 </ul>
             @endforeach
         </section>
     </form>
+    <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">
+        (() => {
+            // Find a template: narrows the list by words in a template's name, summary, group or sheets. Every word
+            // must match. Without scripts the whole list shows, as before.
+            const line = document.querySelector('[data-template-find]');
+            if (! line) return;
+            const input = line.querySelector('input');
+            const said = document.getElementById('template-find-said');
+            const lists = [...document.querySelectorAll('[data-template-list]')];
+            line.hidden = false;
+            const run = () => {
+                const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+                let shown = 0;
+                lists.forEach((list) => {
+                    let inList = 0;
+                    list.querySelectorAll('li[data-find]').forEach((item) => {
+                        const match = words.every((word) => item.dataset.find.includes(word));
+                        item.hidden = ! match;
+                        inList += match ? 1 : 0;
+                    });
+                    list.hidden = inList === 0;
+                    list.previousElementSibling.hidden = inList === 0;
+                    shown += inList;
+                });
+                said.textContent = words.length === 0 ? '' : (shown === 0
+                    ? `No template matches “${input.value.trim()}”. Try another word, or describe it under Start from an idea.`
+                    : `${shown} ${shown === 1 ? 'template matches' : 'templates match'}.`);
+            };
+            input.addEventListener('input', run);
+            // Enter would send the page's form; here it only finds.
+            input.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+        })();
+    </script>
 </x-dot-layout>

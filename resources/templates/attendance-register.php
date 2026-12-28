@@ -6,6 +6,19 @@ return [
     'group' => 'People',
     'summary' => 'One month, one row per person, with days present, absent, on leave and sick.',
     'words' => ['attendance', 'register', 'employee', 'employees', 'staff', 'absent', 'absence', 'timesheet'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'any',
+        'qa_status' => 'tested',
+        'processes' => [],
+        'stages' => [],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Register',

@@ -17,6 +17,9 @@
                         </div>
                     </div>
                 @endforeach
+                @if ($linked && \Dot\Connect\Support\Connect::enabled())
+                    <p class="hint" data-connected-link>Which platforms may read from each other for {{ $team->name }} is shown, and can be stopped, on <a class="link" href="{{ rtrim((string) config('dotconnect.hub'), '/') }}/connected-platforms">Connected platforms in InfoDot</a>.</p>
+                @endif
             </div>
         </section>
 

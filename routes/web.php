@@ -12,6 +12,7 @@ use App\Http\Controllers\GridCopyController;
 use App\Http\Controllers\GridDuplicateController;
 use App\Http\Controllers\GridFilingController;
 use App\Http\Controllers\GridFormulaController;
+use App\Http\Controllers\GridLibraryController;
 use App\Http\Controllers\GridMacroController;
 use App\Http\Controllers\GridNameController;
 use App\Http\Controllers\GridPivotController;
@@ -22,13 +23,16 @@ use App\Http\Controllers\GridTabController;
 use App\Http\Controllers\GuardianHealthController;
 use App\Http\Controllers\IntegrationsController;
 use App\Http\Controllers\NoticeController;
+use App\Http\Controllers\OpenFromFilesController;
 use App\Http\Controllers\ReadyController;
 use App\Http\Controllers\ReconfirmThroughInfoDotController;
 use App\Http\Controllers\SchedulerProbeController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SpreadsheetController;
+use App\Http\Controllers\TemplatePreviewController;
 use App\Http\Middleware\AuthenticateGuardian;
 use App\Http\Middleware\EnsureCompanyEntitled;
+use App\Http\Middleware\FollowBusinessContext;
 use App\Http\Middleware\RecordWorkbookAction;
 use App\Http\Middleware\RefuseProtectedSheet;
 use App\Http\Middleware\RefuseSealedWorkbook;
@@ -80,6 +84,8 @@ Route::middleware([
     'auth:sanctum',
     config('jetstream.auth_session'),
     'verified',
+    // R-81: the person's companies follow InfoDot during the session (off unless DOTCONNECT_ENABLED).
+    FollowBusinessContext::class,
     // R-50: a company that no longer holds Dot.Sheet (InfoDot decides) sees a plain page here instead of its data.
     EnsureCompanyEntitled::class,
     RecordWorkbookAction::class,
@@ -92,6 +98,8 @@ Route::middleware([
     Route::get('/search', SearchController::class)->middleware('throttle:60,1')->name('search');
 
     // Spreadsheet routes
+    // T5: what a template makes, drawn from its blueprint; nothing is built.
+    Route::get('spreadsheets/templates/{key}', TemplatePreviewController::class)->where('key', '[a-z0-9]+(?:-[a-z0-9]+)*')->name('spreadsheets.template-preview');
     Route::post('spreadsheets/from-template', [SpreadsheetController::class, 'fromTemplate'])->middleware('throttle:20,1')->name('spreadsheets.from-template');
     Route::post('spreadsheets/from-idea', [SpreadsheetController::class, 'fromIdea'])->middleware('throttle:10,1')->name('spreadsheets.from-idea');
     Route::post('spreadsheets/from-file', [SpreadsheetController::class, 'fromFile'])->middleware('throttle:20,1')->name('spreadsheets.from-file');
@@ -118,6 +126,8 @@ Route::middleware([
         Route::post('decide', [GridApprovalController::class, 'decide'])->name('decide');
         Route::post('reopen', [GridApprovalController::class, 'reopen'])->name('reopen');
         Route::post('withdraw', [GridApprovalController::class, 'withdraw'])->name('withdraw');
+        Route::post('final', [GridApprovalController::class, 'final'])->name('final');
+        Route::post('draft', [GridApprovalController::class, 'draft'])->name('draft');
     });
     Route::prefix('spreadsheets/{spreadsheet}/macros')->name('grid.macros.')->middleware(['throttle:120,1', RefuseSealedWorkbook::class])->group(function () {
         Route::get('/', [GridMacroController::class, 'index'])->name('index');
@@ -140,6 +150,7 @@ Route::middleware([
         Route::post('link/new', [GridShareController::class, 'newLink'])->name('link.new');
         Route::post('place', [GridShareController::class, 'place'])->name('place');
         Route::post('template', [GridShareController::class, 'template'])->name('template');
+        Route::post('template/update', [GridShareController::class, 'updateTemplate'])->name('template.update');
     });
     Route::prefix('spreadsheets/{spreadsheet}/tabs/{sheetTab}')->name('grid.')->middleware(['throttle:1200,1', RefuseProtectedSheet::class])->group(function () {
         Route::get('sheet', [GridController::class, 'sheet'])->name('sheet');
@@ -206,6 +217,13 @@ Route::middleware([
     });
 
     Route::post('spreadsheets/{spreadsheet}/import', [SpreadsheetController::class, 'import'])->middleware(['throttle:30,1', RefuseSealedWorkbook::class])->name('spreadsheets.import');
+    // R-81 phase 3: "Open in Dot.Sheet" from Dot.Files. The page asks first; only the button starts a workbook. 404 unless Dot Connect is on.
+    Route::get('open/files/{uuid}', [OpenFromFilesController::class, 'show'])->middleware('throttle:60,1')->name('open.files');
+    Route::post('open/files/{uuid}', [OpenFromFilesController::class, 'store'])->middleware('throttle:20,1')->name('open.files.store');
+
+    // R-81: import from the business's Dot.Files library (only when Dot Connect is on; otherwise both answer 404).
+    Route::get('spreadsheets/{spreadsheet}/library', [GridLibraryController::class, 'index'])->middleware('throttle:60,1')->name('grid.library');
+    Route::post('spreadsheets/{spreadsheet}/library/import', [GridLibraryController::class, 'import'])->middleware(['throttle:30,1', RefuseSealedWorkbook::class])->name('grid.library.import');
     Route::get('spreadsheets/{spreadsheet}/import/batches/{batchId}', [SpreadsheetController::class, 'importBatchStatus'])->name('spreadsheets.import.batch-status');
     Route::get('spreadsheets/{spreadsheet}/export/workbook/{format}', [SpreadsheetController::class, 'exportWorkbook'])->whereIn('format', ['xlsx', 'ods'])->middleware('throttle:20,1')->name('spreadsheets.export.workbook');
     Route::get('spreadsheets/{spreadsheet}/export/pdf', [SpreadsheetController::class, 'exportPdf'])->middleware('throttle:20,1')->name('spreadsheets.export.pdf');

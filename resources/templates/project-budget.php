@@ -6,6 +6,19 @@ return [
     'group' => 'Projects',
     'summary' => 'Budget, committed and actual by line, with what is left and any overrun.',
     'words' => ['project', 'budget', 'cost', 'overrun', 'variance', 'construction'],
+    'standard' => [
+        'version' => '1.0',
+        'status' => 'published',
+        'owner' => 'InfoDot library',
+        'reviewed_on' => '2026-12-12',
+        'review_due_on' => '2027-12-12',
+        'jurisdiction' => 'ZA',
+        'qa_status' => 'tested',
+        'processes' => ['running-a-project-from-start-to-finish'],
+        'stages' => ['manage'],
+        'notice' => null,
+        'sample_data' => false,
+    ],
     'sheets' => [
         [
             'name' => 'Budget',

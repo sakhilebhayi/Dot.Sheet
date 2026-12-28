@@ -63,6 +63,23 @@ class WorkbookStartsTest extends TestCase
         ]]);
     }
 
+    public function test_a_link_naming_a_template_offers_it_first_and_makes_nothing(): void
+    {
+        $this->get(route('spreadsheets.create', ['template' => 'leave-tracker']))->assertOk()
+            ->assertSee('Start from the suggested template')
+            ->assertSee('name="template" value="leave-tracker"', false);
+
+        $this->assertSame(0, Spreadsheet::count());
+    }
+
+    public function test_a_link_naming_an_unknown_template_shows_the_usual_page(): void
+    {
+        foreach (['no-such-template', ''] as $key) {
+            $this->get(route('spreadsheets.create', ['template' => $key]))->assertOk()->assertDontSee('Start from the suggested template');
+        }
+        $this->get(route('spreadsheets.create').'?template[]=leave-tracker')->assertOk()->assertDontSee('Start from the suggested template');
+    }
+
     public function test_the_closest_templates_come_from_the_words_of_the_idea(): void
     {
         $this->aiAnswers(null, false);

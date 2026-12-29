@@ -168,7 +168,8 @@ jobs:
           diff <(gunzip -c "$COPY" | grep -v '^-- Dump completed') <(gunzip -c "$DAILY" | grep -v '^-- Dump completed') && echo "RESTORED: the nightly copy equals the deploy's"
           if DB_PASSWORD=wrong DB_USERNAME=nobody php artisan ops:backup --skip-files; then echo "::error::a failed backup was called a success"; exit 1; fi
           sums > after.txt; keys > keys-after.txt
-          diff before.txt after.txt && diff keys-before.txt keys-after.txt
+          diff before.txt after.txt
+          diff keys-before.txt keys-after.txt
           echo "RESTORED: $(wc -l < after.txt) tables the same, $(cat keys-after.txt) references"
           php artisan migrate:status --pending
           php artisan tinker --execute 'echo "The application reads ", App\Models\Team::count(), " companies", PHP_EOL;'

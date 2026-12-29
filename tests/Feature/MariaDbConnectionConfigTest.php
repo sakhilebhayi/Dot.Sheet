@@ -26,9 +26,9 @@ class MariaDbConnectionConfigTest extends TestCase
             $this->markTestSkipped('Only MariaDB has these settings.');
         }
 
-        $set = DB::selectOne('select @@session.innodb_lock_wait_timeout as wait, @@session.time_zone as zone, @@session.tx_isolation as reads, @@session.sql_mode as mode');
+        $set = DB::selectOne('select @@session.innodb_lock_wait_timeout as turn_wait, @@session.time_zone as clock_zone, @@session.tx_isolation as isolation, @@session.sql_mode as rules');
 
-        $this->assertSame([10, '+00:00', 'READ-COMMITTED'], [(int) $set->wait, $set->zone, $set->reads]);
-        $this->assertStringContainsString('STRICT_TRANS_TABLES', $set->mode);
+        $this->assertSame([10, '+00:00', 'READ-COMMITTED'], [(int) $set->turn_wait, $set->clock_zone, $set->isolation]);
+        $this->assertStringContainsString('STRICT_TRANS_TABLES', $set->rules);
     }
 }

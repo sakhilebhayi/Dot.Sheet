@@ -16,9 +16,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
+// As in a test: no form key is asked for.
+putenv('APP_ENV=testing');
+$_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'testing';
+
 require __DIR__.'/../../vendor/autoload.php';
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Console::class)->bootstrap();
+// Laravel shows an error it was not expecting and then ends with success: here that has to count as a failure.
+set_exception_handler(function (Throwable $e): void {
+    fwrite(STDERR, 'FAIL '.$e::class.': '.$e->getMessage().' at '.$e->getFile().':'.$e->getLine()."\n");
+    exit(1);
+});
 config(['sheet.structure_ops_enabled' => true, 'session.driver' => 'array', 'cache.default' => 'array', 'queue.default' => 'sync', 'broadcasting.default' => 'null']);
 
 const ROWS = 2000;
@@ -73,8 +82,8 @@ $say('find a word', array_map(fn ($i) => $ask('GET', "$at/find", ['q' => "Custom
 
 $last = ROWS + TIMES;
 $sum = DB::table('cells')->where('sheet_tab_id', $tab->id)->where('row_index', $last - 1)->pluck('computed_value', 'col_index');
-$right = array_sum(array_map(fn (int $c) => (int) $sum[$c], range(1, 8)));
-if ((int) $sum[11] !== $right || (int) $sum[10] !== (int) $sum[1] * (int) $sum[2]) {
+$right = array_sum(array_map(fn (int $c) => (int) ($sum[$c] ?? 0), range(1, 8)));
+if ($ok && ((int) $sum[11] !== $right || (int) $sum[10] !== (int) $sum[1] * (int) $sum[2])) {
     echo "FAIL the last row shows {$sum[10]} and {$sum[11]}\n";
     $ok = false;
 }

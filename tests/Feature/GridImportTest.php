@@ -12,14 +12,17 @@ use App\Services\SheetVersions;
 use App\Services\SpreadsheetImportExportService;
 use App\Services\StructureVersion;
 use App\Services\WorkbookSheets;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\KnowsTheDatabase;
 use Tests\TestCase;
 
 class GridImportTest extends TestCase
 {
+    use KnowsTheDatabase;
     use RefreshDatabase;
 
     private User $owner;
@@ -102,7 +105,11 @@ class GridImportTest extends TestCase
     public function test_a_failure_says_a_sentence_and_never_the_database_s_own_words(): void
     {
         $this->write();
-        DB::statement('create trigger refuse_cells before insert on cells begin select raise(abort, \'secret table detail\'); end');
+        DB::beforeExecuting(function (string $sql, array $bindings) {
+            if (str_starts_with(self::plainSql($sql), 'insert into "cells"')) {
+                throw new QueryException('database', $sql, $bindings, new \PDOException('secret table detail'));
+            }
+        });
 
         $answer = $this->import("x,y\n1,2\n")->assertOk()->assertJson(['success' => false, 'copied' => false])->json();
 

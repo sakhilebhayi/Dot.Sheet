@@ -34,6 +34,7 @@ class TemplateCopies
      */
     public function take(Spreadsheet $original): Spreadsheet
     {
+        $this->hold($original);
         $this->drop($original);
 
         return $this->duplicates->frozen($original);
@@ -52,6 +53,18 @@ class TemplateCopies
      */
     public function toStartFrom(Spreadsheet $original): Spreadsheet
     {
-        return $this->of($original) ?? $this->take($original);
+        $copy = $this->of($original);
+        if ($copy === null) {
+            $this->hold($original);
+            $copy = $this->of($original) ?? $this->take($original); // someone else may have made it while this one waited
+        }
+
+        return $copy;
+    }
+
+    /** One template keeps one copy: whoever makes it waits here for anyone else who is making it. Call inside a transaction. */
+    private function hold(Spreadsheet $original): void
+    {
+        Spreadsheet::withoutGlobalScopes()->whereKey($original->id)->lockForUpdate()->value('id');
     }
 }

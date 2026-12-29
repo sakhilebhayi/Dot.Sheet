@@ -14,11 +14,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\KnowsTheDatabase;
 use Tests\TestCase;
 
 /** What keeps a large sheet workable: answers stay right past the point where the shortcuts start. */
 class LargeSheetTest extends TestCase
 {
+    use KnowsTheDatabase;
     use RefreshDatabase;
 
     private User $user;
@@ -271,7 +273,10 @@ class LargeSheetTest extends TestCase
 
     public function test_looking_up_one_cell_does_not_read_the_sheet(): void
     {
-        $plan = collect(DB::select('explain query plan select spill_rows from cells where sheet_tab_id = 1 and row_index = 5 and col_index = 3'))->pluck('detail')->implode(' ');
+        $this->fill([5 => [3 => 'x'], 6 => [3 => 'y']]);
+        // MariaDB reads a small table whole whatever it could use, so there the index must be one it may use.
+        [$explain, $column] = $this->onSqlite() ? ['explain query plan', 'detail'] : ['explain', 'possible_keys'];
+        $plan = collect(DB::select($explain.' select spill_rows from cells where sheet_tab_id = '.$this->tab->id.' and row_index = 5 and col_index = 3'))->pluck($column)->implode(' ');
 
         $this->assertStringContainsString('cells_at', $plan);
     }

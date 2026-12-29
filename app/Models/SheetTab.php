@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\StructureVersion;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -52,7 +53,7 @@ class SheetTab extends Model
             $tab->save();
 
             return $new;
-        });
+        }, StructureVersion::MOST_TRIES);
     }
 
     public function spreadsheet(): BelongsTo

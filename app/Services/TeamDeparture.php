@@ -60,6 +60,6 @@ final class TeamDeparture
             }
 
             return $workbooks->count();
-        });
+        }, StructureVersion::MOST_TRIES);
     }
 }

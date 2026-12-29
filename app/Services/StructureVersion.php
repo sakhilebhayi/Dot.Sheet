@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Spreadsheet;
 use Illuminate\Support\Facades\DB;
+use PDOException;
 
 /**
  * A counter (column spreadsheets.structure_version) that goes up every time rows or columns of any
@@ -21,6 +22,8 @@ class StructureVersion
 {
     public const STALE_MESSAGE = 'The sheet structure changed elsewhere (rows or columns were inserted, deleted, sorted or restored). The sheet was reloaded; please repeat your change.';
 
+    public const MOST_TRIES = 5;
+
     public const TAB_GONE_MESSAGE = 'This tab no longer exists; the sheet was reloaded.';
 
     /**
@@ -37,14 +40,45 @@ class StructureVersion
     }
 
     /**
+     * Wait for this workbook's turn. Call it first in a transaction that changes the workbook, before anything is read: SQLite makes every writer
+     * wait at the start by itself, MariaDB only where a row is locked.
+     *
+     * MariaDB also ends one of two changes that hold what the other needs, which happens between two workbooks stored side by side. Nothing of the
+     * ended change was kept, so it is done again; $change must therefore be safe to run twice.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $change
+     * @return T
+     */
+    public static function inTurn(int $spreadsheetId, callable $change): mixed
+    {
+        for ($try = 1; ; $try++) {
+            try {
+                return DB::transaction(function () use ($spreadsheetId, $change) {
+                    self::current($spreadsheetId, lock: true);
+
+                    return $change();
+                });
+            } catch (PDOException $e) {
+                // Inside a larger transaction all of it was undone: only its owner can start again.
+                if ($try >= self::MOST_TRIES || DB::transactionLevel() > 0 || ! str_contains($e->getMessage(), 'Deadlock found')) {
+                    throw $e;
+                }
+                usleep(random_int(5, 25) * 1000 * $try);
+            }
+        }
+    }
+
+    /**
      * Run $write in one transaction that first compares the version the caller loaded with the stored
      * one under the write lock. False (nothing written) when they differ.
      */
     public static function writeIfCurrent(int $spreadsheetId, int $loadedVersion, callable $write): bool
     {
         try {
-            DB::transaction(function () use ($spreadsheetId, $loadedVersion, $write) {
-                if (self::current($spreadsheetId, lock: true) !== $loadedVersion) {
+            self::inTurn($spreadsheetId, function () use ($spreadsheetId, $loadedVersion, $write) {
+                if (self::current($spreadsheetId) !== $loadedVersion) {
                     throw new StaleStructure(self::STALE_MESSAGE);
                 }
 

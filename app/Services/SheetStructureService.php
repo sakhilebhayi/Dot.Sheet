@@ -173,7 +173,7 @@ class SheetStructureService
     protected function inShortTransaction(int $spreadsheetId, int $sheetTabId, ?int $expectedVersion, callable $work): void
     {
         try {
-            DB::transaction(function () use ($spreadsheetId, $sheetTabId, $expectedVersion, $work) {
+            StructureVersion::inTurn($spreadsheetId, function () use ($spreadsheetId, $sheetTabId, $expectedVersion, $work) {
                 $this->deadline = microtime(true) + $this->timeLimit;
                 // Checked again under the lock: a batch may have started since the check before it.
                 $this->refuseWhenABatchIsRunning($spreadsheetId);
@@ -191,6 +191,10 @@ class SheetStructureService
                 $work();
             });
         } catch (QueryException|\PDOException $e) {
+            // Inside a larger change MariaDB undid all of it: whoever began it has to hear that, to start again.
+            if (DB::transactionLevel() > 0 && str_contains($e->getMessage(), 'Deadlock found')) {
+                throw $e;
+            }
             if (self::isLockTimeout($e)) {
                 throw new StructureChangeRefused(self::BUSY_MESSAGE, 0, $e);
             }

@@ -8,6 +8,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -104,7 +105,7 @@ class RunBackupCommand extends Command
 
         try {
             match ($driver) {
-                'mysql', 'mariadb' => $this->runMysqlDump($connection, $sqlPath),
+                'mysql', 'mariadb' => $this->runMariadbDump($connection, $backupPath),
                 'pgsql' => $this->runPgsqlDump($connection, $sqlPath),
                 'sqlite' => $this->copySqliteFile($connection, $backupPath),
                 default => throw new RuntimeException("there is no copy method for the database driver [{$driver}]."),
@@ -113,39 +114,31 @@ class RunBackupCommand extends Command
             $this->databaseMissing = true;
             $this->error('Database backup failed: '.$e->getMessage());
             // Half a copy must not be taken for a whole one.
-            File::delete([$sqlPath, $backupPath.DIRECTORY_SEPARATOR.'database.sqlite']);
+            File::delete([$sqlPath, $sqlPath.'.gz', $backupPath.DIRECTORY_SEPARATOR.'database.sqlite']);
         }
     }
 
-    private function runMysqlDump(array $connection, string $sqlPath): void
+    /** The same checked copy a deploy makes: read back to the end, with every table in it, or no copy at all. */
+    private function runMariadbDump(array $connection, string $backupPath): void
     {
-        $database = (string) ($connection['database'] ?? '');
-        $username = (string) ($connection['username'] ?? '');
-        $password = (string) ($connection['password'] ?? '');
-        $host = (string) ($connection['host'] ?? '127.0.0.1');
-        $port = (string) ($connection['port'] ?? '3306');
-
-        if ($database === '' || $username === '') {
-            throw new RuntimeException('the MySQL credentials are incomplete.');
+        $target = $backupPath.DIRECTORY_SEPARATOR.'database.sql.gz';
+        $process = new Process([(new PhpExecutableFinder)->find() ?: 'php', base_path('scripts/deploy/mariadb-copy.php')], base_path(), [
+            'DEPLOY_PATH' => base_path(),
+            'OUT' => $target,
+            'DB_CONNECTION' => 'mariadb',
+            'DB_DATABASE' => (string) ($connection['database'] ?? ''),
+            'DB_USERNAME' => (string) ($connection['username'] ?? ''),
+            'DB_PASSWORD' => (string) ($connection['password'] ?? ''),
+            'DB_HOST' => (string) ($connection['host'] ?? ''),
+            'DB_PORT' => (string) ($connection['port'] ?? ''),
+            'DB_SOCKET' => (string) ($connection['unix_socket'] ?? ''),
+        ]);
+        $process->setTimeout(600);
+        if ($process->run() !== 0) {
+            throw new RuntimeException(trim($process->getErrorOutput()) ?: 'the copy could not be made');
         }
 
-        $command = [
-            'mysqldump',
-            '--host='.$host,
-            '--port='.$port,
-            '--user='.$username,
-            '--single-transaction',
-            '--quick',
-            '--skip-lock-tables',
-            $database,
-        ];
-
-        $process = new Process($command, base_path(), ['MYSQL_PWD' => $password]);
-        $process->setTimeout(300);
-        $process->mustRun();
-
-        File::put($sqlPath, $process->getOutput());
-        $this->line('Created database.sql via mysqldump');
+        $this->line('Created database.sql.gz ('.trim($process->getOutput()).' tables, read back to the end)');
     }
 
     private function runPgsqlDump(array $connection, string $sqlPath): void

@@ -56,17 +56,18 @@ class WorkbookSheets
 
     public function add(Spreadsheet $spreadsheet, ?string $name): SheetTab
     {
-        $tabs = $spreadsheet->sheetTabs();
-        $tab = SheetTab::create([
-            'spreadsheet_id' => $spreadsheet->id,
-            'name' => $name ?? $this->freeName($spreadsheet->id),
-            'sort_order' => (int) $tabs->max('sort_order') + 1,
-        ]);
+        return StructureVersion::inTurn($spreadsheet->id, function () use ($spreadsheet, $name) {
+            $tab = SheetTab::create([
+                'spreadsheet_id' => $spreadsheet->id,
+                'name' => $name ?? $this->freeName($spreadsheet->id),
+                'sort_order' => (int) $spreadsheet->sheetTabs()->max('sort_order') + 1,
+            ]);
 
-        // A formula that named this sheet before it existed answered #REF!: it can be worked out now.
-        $this->recalculator->markWorkbookStale($spreadsheet->id);
+            // A formula that named this sheet before it existed answered #REF!: it can be worked out now.
+            $this->recalculator->markWorkbookStale($spreadsheet->id);
 
-        return $tab;
+            return $tab;
+        });
     }
 
     /**
@@ -137,11 +138,13 @@ class WorkbookSheets
      */
     public function setHidden(SheetTab $tab, bool $hidden): void
     {
-        if ($hidden && $this->isLastShowing($tab)) {
-            throw new StructureChangeRefused(self::LAST_SHOWING_MESSAGE);
-        }
+        StructureVersion::inTurn((int) $tab->spreadsheet_id, function () use ($tab, $hidden) {
+            if ($hidden && $this->isLastShowing($tab)) {
+                throw new StructureChangeRefused(self::LAST_SHOWING_MESSAGE);
+            }
 
-        $tab->update(['hidden' => $hidden]);
+            $tab->update(['hidden' => $hidden]);
+        });
     }
 
     /**
@@ -151,15 +154,15 @@ class WorkbookSheets
      */
     public function reorder(Spreadsheet $spreadsheet, array $order): void
     {
-        $ids = $spreadsheet->sheetTabs()->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $given = $order;
-        sort($ids);
-        sort($given);
-        if ($ids !== $given) {
-            throw new StructureChangeRefused('The sheets changed while you were moving this one. Reload and try again.');
-        }
+        StructureVersion::inTurn($spreadsheet->id, function () use ($spreadsheet, $order) {
+            $ids = $spreadsheet->sheetTabs()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $given = $order;
+            sort($ids);
+            sort($given);
+            if ($ids !== $given) {
+                throw new StructureChangeRefused('The sheets changed while you were moving this one. Reload and try again.');
+            }
 
-        DB::transaction(function () use ($order) {
             foreach ($order as $position => $id) {
                 SheetTab::whereKey($id)->update(['sort_order' => $position]);
             }

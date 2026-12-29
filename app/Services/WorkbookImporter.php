@@ -91,7 +91,7 @@ class WorkbookImporter
             $spreadsheet->saveQuietly();
 
             return $spreadsheet;
-        });
+        }, StructureVersion::MOST_TRIES);
     }
 
     /**

@@ -55,11 +55,13 @@ Every deploy writes a copy of the app folder (without `vendor/`, `node_modules/`
   deploy only ships commits that are on `main` and have passed the CI gate.
 
 Migrations are forward-only in practice: the rollback copy includes the SQLite database file, so restoring it also
-restores the data as it was at the start of that deploy. Anything written since is lost; say so before restoring.
+restores the data as it was at the start of that deploy. On MariaDB (rehearsed in `mariadb.yml`, not used in
+production) the database is not in that copy: the deploy makes `~/dot-sheet-db-<mode>-<time>.sql.gz` as well, reads it
+back and stops when it is not whole. Restore it into an empty database: `gunzip -c <copy> | mariadb <database>`. Anything written since is lost; say so before restoring. On MariaDB a change waits at most `DB_LOCK_WAIT` seconds (10) for its turn in a workbook before the person is told the sheet is busy.
 
 ## 4. Backups
 
-- Nightly `ops:backup` copies the SQLite file and `storage/app` to `storage/app/backups/<time>/`, keeping
+- Nightly `ops:backup` copies the SQLite file (on MariaDB: a checked `database.sql.gz`) and `storage/app` to `storage/app/backups/<time>/`, keeping
   `BACKUP_RETENTION_DAYS` (14) days. It is **paused** while the ecosystem runs essential-only cron
   (`DOT_CRON_ESSENTIAL_ONLY`, owner order 2026-11-27). Until it resumes, the only copies are the three deploy rollback
   copies above.

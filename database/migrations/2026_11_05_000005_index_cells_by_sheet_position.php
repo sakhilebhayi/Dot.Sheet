@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\IndexDropper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -19,8 +20,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('cells', function (Blueprint $table) {
-            $table->dropIndex('cells_at');
-        });
+        IndexDropper::dropKeepingForeignKeys('cells', 'cells_at');
     }
 };

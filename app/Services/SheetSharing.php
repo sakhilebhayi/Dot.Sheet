@@ -110,10 +110,11 @@ class SheetSharing
             return true;
         }
 
-        SpreadsheetInvitation::updateOrCreate(
+        // One open invitation for one address: two people inviting it at once take turns, because no index can hold that rule.
+        StructureVersion::inTurn($spreadsheet->id, fn () => SpreadsheetInvitation::updateOrCreate(
             ['spreadsheet_id' => $spreadsheet->id, 'email' => $email, 'accepted_at' => null],
             ['invited_by' => $by->id, 'permission' => $permission, 'token' => Str::random(48), 'expires_at' => now()->addDays($days)],
-        );
+        ));
 
         return false;
     }
@@ -204,7 +205,7 @@ class SheetSharing
     private function copyFor(Spreadsheet $spreadsheet, bool $offered): void
     {
         try {
-            DB::transaction(fn () => $offered ? $this->copies->take($spreadsheet) : $this->copies->drop($spreadsheet));
+            DB::transaction(fn () => $offered ? $this->copies->take($spreadsheet) : $this->copies->drop($spreadsheet), StructureVersion::MOST_TRIES);
         } catch (DuplicateRefused $refused) {
             throw new ShareRefused($refused->getMessage().' Make it smaller to offer it as a template.');
         }

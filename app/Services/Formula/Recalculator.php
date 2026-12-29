@@ -7,6 +7,7 @@ use App\Models\NamedRange;
 use App\Models\SheetTab;
 use App\Services\SheetMerges;
 use App\Services\SheetStructureService;
+use App\Services\StructureVersion;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -199,7 +200,12 @@ class Recalculator
             return false;
         }
 
-        DB::transaction(fn () => $this->rebuildTab($spreadsheetId, $sheetTabId));
+        StructureVersion::inTurn($spreadsheetId, function () use ($spreadsheetId, $sheetTabId) {
+            // Whoever had the turn before may have done it.
+            if (SheetTab::whereKey($sheetTabId)->whereNull('formulas_built_at')->exists()) {
+                $this->rebuildTab($spreadsheetId, $sheetTabId);
+            }
+        });
 
         return true;
     }

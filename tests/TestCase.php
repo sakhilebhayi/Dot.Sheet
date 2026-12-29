@@ -3,6 +3,7 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\Request;
@@ -20,6 +21,8 @@ abstract class TestCase extends BaseTestCase
         // A test run in production mode applies the trusted-hosts check, which Symfony keeps in a static:
         // cleared so it never reaches a later test's request host.
         Request::setTrustedHosts([]);
+        // Livewire remembers in a static that a page showed a component, and would add its scripts to the next test's page.
+        Livewire::flushState();
 
         parent::tearDown();
     }

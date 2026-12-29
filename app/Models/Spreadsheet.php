@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\StructureVersion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -167,7 +168,7 @@ class Spreadsheet extends Model
             $spreadsheet->save();
 
             return $new;
-        });
+        }, StructureVersion::MOST_TRIES);
     }
 
     public function publicLinkIsActive(): bool

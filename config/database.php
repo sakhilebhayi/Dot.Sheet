@@ -76,6 +76,8 @@ return [
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
                 // An update answers how many rows it found, as on SQLite, not how many it made different.
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_FOUND_ROWS : PDO::MYSQL_ATTR_FOUND_ROWS) => true,
+                // How long a change waits for its turn in a workbook before the person is told "The sheet is busy" (MariaDB's own limit is 50 seconds).
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_INIT_COMMAND : PDO::MYSQL_ATTR_INIT_COMMAND) => 'set session innodb_lock_wait_timeout = '.max(1, (int) env('DB_LOCK_WAIT', 10)),
             ]) : [],
         ],
 

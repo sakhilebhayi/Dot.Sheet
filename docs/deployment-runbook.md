@@ -57,7 +57,7 @@ Every deploy writes a copy of the app folder (without `vendor/`, `node_modules/`
 Migrations are forward-only in practice: the rollback copy includes the SQLite database file, so restoring it also
 restores the data as it was at the start of that deploy. On MariaDB (rehearsed in `mariadb.yml`, not used in
 production) the database is not in that copy: the deploy makes `~/dot-sheet-db-<mode>-<time>.sql.gz` as well, reads it
-back and stops when it is not whole. Restore it into an empty database: `gunzip -c <copy> | mariadb <database>`. Anything written since is lost; say so before restoring.
+back and stops when it is not whole. Restore it into an empty database: `gunzip -c <copy> | mariadb <database>`. Anything written since is lost; say so before restoring. On MariaDB a change waits at most `DB_LOCK_WAIT` seconds (10) for its turn in a workbook before the person is told the sheet is busy.
 
 ## 4. Backups
 

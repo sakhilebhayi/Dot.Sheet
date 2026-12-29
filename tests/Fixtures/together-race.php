@@ -73,7 +73,7 @@ $say = function (string $what, int $round, bool $ok, array $said, string $found,
 };
 
 for ($round = 1; $round <= 4; $round++) {
-    $owner = User::factory()->withPersonalTeam()->create();
+    $owner = User::factory()->withPersonalTeam()->create(['email' => 'race-'.str()->uuid().'@example.test']);
     $team = $owner->ownedTeams()->firstOrFail();
     $owner->forceFill(['current_team_id' => $team->id, 'infodot_user_uuid' => 'race-person-'.$owner->id.'-'.uniqid()])->save();
     $team->forceFill(['infodot_team_uuid' => 'race-co-'.$team->id.'-'.uniqid()])->save();

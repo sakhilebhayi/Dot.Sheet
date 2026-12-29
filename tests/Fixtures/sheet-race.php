@@ -99,10 +99,10 @@ $make = function (User $owner): array {
 
     return [$sheet->id, $tab->id, $owner->id];
 };
-$shared = $make(User::factory()->withPersonalTeam()->create());
+$shared = $make(User::factory()->withPersonalTeam()->create(['email' => 'race-'.str()->uuid().'@example.test']));
 $places = [$shared, $shared, $shared];
 while (count($places) < PEOPLE) {
-    $places[] = $make(User::factory()->withPersonalTeam()->create());
+    $places[] = $make(User::factory()->withPersonalTeam()->create(['email' => 'race-'.str()->uuid().'@example.test']));
 }
 
 $all = array_map(fn (int $n): Process => new Process(

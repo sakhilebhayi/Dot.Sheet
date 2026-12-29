@@ -133,6 +133,13 @@ jobs:
         run: |
           for round in 1 2 3 4 5 6; do DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/sheet-race.php || bad=1; done
           [ -z "${bad:-}" ]
+      # Judged on the figures, not failed on them: a shared runner's speed varies. Only a save that waits too long, or a wrong answer, fails.
+      - name: A large sheet on SQLite and on MariaDB, and a save while the sheet is busy
+        if: ${{ !cancelled() }}
+        run: |
+          cp "$SOURCE" speed.sqlite
+          DB_CONNECTION=sqlite DB_DATABASE="$PWD/speed.sqlite" php tests/Fixtures/large-sheet-speed.php
+          DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/large-sheet-speed.php
       - name: Six people do the same thing at once
         if: ${{ !cancelled() }}
         run: DB_CONNECTION=mysql DB_DATABASE=sheet php tests/Fixtures/together-race.php

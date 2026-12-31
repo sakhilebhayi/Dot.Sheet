@@ -11,6 +11,12 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Dot.Sheet: spreadsheets your whole company can work in</title>
         <meta name="description" content="Spreadsheets with formulas, charts, pivot tables and comments, a history of every change, and control over who can see and edit each workbook.">
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Dot.Sheet">
+        <meta property="og:title" content="Dot.Sheet: spreadsheets your whole company can work in">
+        <meta property="og:description" content="Spreadsheets with formulas, charts, pivot tables and comments, a history of every change, and control over who can see and edit each workbook.">
+        <meta property="og:url" content="{{ url('/') }}">
+        @include('partials.share-image')
 
         <!-- Favicon -->
         <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
